@@ -1,0 +1,6 @@
+{
+  "name": "Quang Học X-Quang · Chuyên Đề Vật Lý 12",
+  "description": "Phòng thí nghiệm mô phỏng 3D cơ chế cải thiện độ sắc nét ảnh chụp X-quang (quang hình học bóng nửa tối, chuẩn trực chùm tia và lưới chống tán xạ Chì – Nhôm) theo SGK Vật lí 12 Kết nối tri thức.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

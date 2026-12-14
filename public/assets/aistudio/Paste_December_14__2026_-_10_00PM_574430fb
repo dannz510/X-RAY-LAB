@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chuyên đề Vật lý 12 • Cải thiện độ sắc nét ảnh X-quang</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');
+
+    :root {
+      --bg-app: #F4F6F9;
+      --bg-surface: #FFFFFF;
+      --border-tech: #D0D7DE;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --accent-blue: #0284C7;
+      --accent-amber: #D97706;
+      --accent-red: #DC2626;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Be Vietnam Pro', sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Clean Biomedical Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Precision Instrument Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      background: #E2E8F0;
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid #CBD5E1;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #0284C7;
+      cursor: pointer;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+      transition: transform 0.1s ease, background-color 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: #0369A1;
+    }
+
+    /* 3D Canvas Container - Prevent touch scroll conflicts */
+    #canvas3d {
+      touch-action: none;
+      user-select: none;
+    }
+
+    /* 3D Projected Technical Annotations */
+    .tech-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid #94A3B8;
+      border-left-width: 3px;
+      color: #0F172A;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+      z-index: 15;
+      transition: opacity 0.15s ease;
+    }
+
+    /* Active State Buttons */
+    .preset-btn {
+      border: 1px solid #D0D7DE;
+      background: #FFFFFF;
+      color: #334155;
+      transition: all 0.15s ease;
+    }
+    .preset-btn:hover {
+      border-color: #0284C7;
+      color: #0284C7;
+      background: #F0F9FF;
+    }
+    .preset-btn.active {
+      background: #0284C7;
+      border-color: #0284C7;
+      color: #FFFFFF;
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(2, 132, 199, 0.25);
+    }
+
+    .cam-btn {
+      border: 1px solid #D0D7DE;
+      background: rgba(255, 255, 255, 0.92);
+      color: #334155;
+      transition: all 0.15s ease;
+    }
+    .cam-btn:hover {
+      border-color: #0284C7;
+      color: #0284C7;
+    }
+    .cam-btn.active {
+      background: #0F172A;
+      border-color: #0F172A;
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden text-[#0F172A] bg-[#F4F6F9]">
+
+  <!-- 1. TOP BAR: TITLE & 3 TEXTBOOK PRESETS -->
+  <header class="min-h-[54px] px-4 py-1.5 bg-white border-b border-[#D0D7DE] flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded bg-[#0284C7] text-white flex items-center justify-center font-bold text-xs tracking-tight shrink-0">
+        VL12
+      </div>
+      <div>
+        <h1 class="text-xs sm:text-sm font-bold tracking-tight text-[#0F172A] leading-tight">
+          CHUYÊN ĐỀ VẬT LÝ 12 • CẢI THIỆN ĐỘ SẮC NÉT ẢNH X-QUANG
+        </h1>
+        <p class="text-[11px] text-[#475569] hidden md:block">
+          Kết nối tri thức với cuộc sống • Bài 6 — Mục II.1: Quang hình học bóng nửa tối, Chuẩn trực &amp; Lưới chống tán xạ
+        </p>
+      </div>
+    </div>
+
+    <!-- 3 Clinical / Textbook Scenario Presets -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-[11px] font-semibold text-[#475569] mr-0.5 hidden xl:inline">Kịch bản SGK:</span>
+      <button data-preset="wide" class="preset-btn px-2.5 py-1.5 rounded text-xs">
+        1. Nguồn rộng — Nhòe biên lớn
+      </button>
+      <button data-preset="narrow_no_grid" class="preset-btn px-2.5 py-1.5 rounded text-xs">
+        2. Nguồn hẹp + Chuẩn trực
+      </button>
+      <button data-preset="optimal" class="preset-btn active px-2.5 py-1.5 rounded text-xs">
+        3. Chuẩn chẩn đoán (Đủ 2 điều kiện)
+      </button>
+
+      <div class="h-5 w-[1px] bg-[#D0D7DE] mx-1 hidden sm:block"></div>
+
+      <button id="openNotesBtn" class="px-2.5 py-1.5 rounded text-xs font-semibold bg-[#FEF3C7] text-[#B45309] border border-[#F59E0B]/50 hover:bg-[#FDE68A] transition">
+        Ghi chú thuyết trình nhanh
+      </button>
+      <button id="resetDefaultBtn" class="px-2.5 py-1.5 rounded text-xs font-medium bg-[#F8FAFC] text-[#334155] border border-[#D0D7DE] hover:bg-[#E2E8F0] transition">
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE: LEFT 70% 3D LAB VIEWPORT | RIGHT 30% INSTRUMENT CONTROLS & OUTPUT -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT 70%: INTERACTIVE 3D SIMULATION STAGE -->
+    <section id="viewportWrapper" class="relative w-full lg:w-[70%] h-[52%] lg:h-full bg-[#EDF1F7] border-b lg:border-b-0 lg:border-r border-[#D0D7DE] overflow-hidden">
+      <div id="canvas3d" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+      <!-- Fallback Message if WebGL or Three.js CDN fails -->
+      <div id="webglFallback" class="hidden absolute inset-0 bg-[#F4F6F9] flex flex-col items-center justify-center p-6 text-center z-40">
+        <div class="max-w-md bg-white border border-[#D0D7DE] rounded-lg p-5 shadow-sm space-y-2">
+          <div class="text-sm font-bold text-[#DC2626]">Không thể khởi tạo khung mô phỏng 3D</div>
+          <p class="text-xs text-[#475569] leading-relaxed">
+            Trình duyệt hiện chưa tải được thư viện đồ họa Three.js (do mất kết nối mạng tới CDN) hoặc thiết bị chưa bật WebGL. Bảng công thức và mô phỏng ảnh Detector 2D bên phải vẫn hoạt động bình thường.
+          </p>
+        </div>
+      </div>
+
+      <!-- 3D Projected Annotations Layer -->
+      <div id="annotationsLayer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+      <!-- Top-Left Camera Angle Switcher Bar -->
+      <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-20 pointer-events-none">
+        <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+          <button data-cam="overview" class="cam-btn active px-2.5 py-1 rounded text-[11px] shadow-sm">
+            Góc nhìn tổng thể 3D
+          </button>
+          <button data-cam="optics" class="cam-btn px-2.5 py-1 rounded text-[11px] shadow-sm">
+            Mặt cắt quang hình (Hình 6.5)
+          </button>
+          <button data-cam="anode" class="cam-btn px-2.5 py-1 rounded text-[11px] shadow-sm">
+            Cận cảnh Anode (Hình 6.6)
+          </button>
+          <button data-cam="grid" class="cam-btn px-2.5 py-1 rounded text-[11px] shadow-sm">
+            Cận cảnh Lưới Chì–Nhôm (Hình 6.7)
+          </button>
+        </div>
+
+        <button id="toggleLabelsBtn" class="pointer-events-auto px-2.5 py-1 rounded text-[11px] font-semibold bg-white/95 border border-[#D0D7DE] text-[#0F172A] hover:border-[#0284C7] shadow-sm">
+          Nhãn chú thích: BẬT
+        </button>
+      </div>
+
+      <!-- Bottom-Left Technical Color Legend -->
+      <div class="absolute bottom-3 left-3 bg-white/95 border border-[#D0D7DE] rounded-md px-3 py-2 shadow-sm z-20 text-[11px] space-y-1 max-w-[330px]">
+        <div class="font-bold text-[#0F172A] border-b border-[#E2E8F0] pb-1">Ký hiệu chùm tia &amp; vùng chiếu xạ</div>
+        <div class="flex items-center gap-2 text-[#334155]">
+          <span class="w-3.5 h-1 bg-[#16A34A] inline-block shrink-0"></span>
+          <span>Chùm electron gia tốc (Catot → Anode)</span>
+        </div>
+        <div class="flex items-center gap-2 text-[#334155]">
+          <span class="w-3.5 h-1 bg-[#EAB308] inline-block shrink-0"></span>
+          <span>Chùm tia X sơ cấp &amp; tia biên quang hình</span>
+        </div>
+        <div class="flex items-center gap-2 text-[#334155]">
+          <span class="w-3.5 h-1 bg-[#DC2626] inline-block shrink-0"></span>
+          <span>Tia X tán xạ lệch góc (Compton)</span>
+        </div>
+        <div class="flex items-center gap-2 text-[#334155]">
+          <span class="w-3 h-2.5 bg-[#1E293B] inline-block shrink-0"></span>
+          <span>Bóng tối (Umbra)</span>
+          <span class="w-3 h-2.5 bg-[#94A3B8] border border-[#64748B] inline-block ml-1 shrink-0"></span>
+          <span>Bóng nửa tối (U<sub>g</sub>)</span>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Interaction Hint -->
+      <div class="hidden sm:block absolute bottom-3 right-3 bg-white/90 border border-[#D0D7DE] rounded px-2.5 py-1 text-[10.5px] text-[#475569] z-20">
+        Kéo chuột trái: Xoay 3D • Cuộn chuột: Phóng to/thu nhỏ • Chuột phải: Di chuyển
+      </div>
+    </section>
+
+    <!-- RIGHT 30%: INDEPENDENTLY SCROLLABLE CONTROLS, DETECTOR CANVAS & FORMULAS -->
+    <aside class="w-full lg:w-[30%] h-[48%] lg:h-full bg-[#F4F6F9] overflow-y-auto p-3.5 space-y-3.5 z-20">
+
+      <!-- SECTION A: REAL-TIME DETECTOR X-RAY IMAGE (HTML5 CANVAS 2D) -->
+      <div class="bg-white border border-[#D0D7DE] rounded-md p-3 shadow-sm">
+        <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2 mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wide text-[#0F172A]">
+            Ảnh X-quang thu được trên Detector
+          </h2>
+          <span id="imageQualityBadge" class="text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
+            Đạt chuẩn sắc nét
+          </span>
+        </div>
+
+        <div class="flex items-start gap-3">
+          <div class="relative w-[136px] h-[136px] rounded border border-[#94A3B8] bg-[#0F172A] overflow-hidden shrink-0">
+            <canvas id="detectorCanvas" width="200" height="200" class="w-full h-full block"></canvas>
+            <div class="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9.5px] text-center py-0.5">
+              Mô phỏng động mạch vành (H.6.4)
+            </div>
+          </div>
+
+          <div class="flex-1 text-[11px] space-y-1.5 text-[#334155]">
+            <div class="flex justify-between border-b border-[#F1F5F9] pb-1">
+              <span class="text-[#64748B]">Độ nhòe biên U<sub>g</sub>:</span>
+              <span id="hudUg" class="mono font-bold text-[#0F172A]">0.060 mm</span>
+            </div>
+            <div class="flex justify-between border-b border-[#F1F5F9] pb-1">
+              <span class="text-[#64748B]">Tia tán xạ lọt qua:</span>
+              <span id="hudScatter" class="mono font-bold text-[#15803D]">~8% (Đã lọc)</span>
+            </div>
+            <div class="flex justify-between border-b border-[#F1F5F9] pb-1">
+              <span class="text-[#64748B]">Độ tương phản mạch:</span>
+              <span id="hudContrast" class="mono font-bold text-[#0284C7]">Cao (I/I₀=52%)</span>
+            </div>
+            <p id="hudDiagnosticNote" class="text-[10.5px] text-[#475569] leading-snug pt-0.5">
+              Ranh giới thành mạch vành và các nhánh vi mạch hiển thị rõ nét, không bị sương mù tán xạ.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION B: BIOMEDICAL INSTRUMENT PARAMETER CONTROLS -->
+      <div class="bg-white border border-[#D0D7DE] rounded-md p-3 shadow-sm space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wide text-[#0F172A] border-b border-[#E2E8F0] pb-1.5">
+          Bảng điều khiển thông số máy X-quang
+        </div>
+
+        <!-- 1. Focal spot size s -->
+        <div class="space-y-1">
+          <div class="flex justify-between items-center text-xs">
+            <label for="input-s" class="font-semibold text-[#0F172A]">1. Kích thước tiêu điểm Anode (s)</label>
+            <span id="disp-s" class="mono font-bold text-[#D97706] bg-[#FEF3C7] px-1.5 py-0.5 rounded border border-[#FDE68A]">0.6 mm</span>
+          </div>
+          <input id="input-s" type="range" min="0.2" max="4.0" step="0.1" value="0.6" />
+          <div class="flex justify-between text-[10px] text-[#64748B]">
+            <span>0.2 mm (Rất hẹp)</span>
+            <span>4.0 mm (Nguồn rộng)</span>
+          </div>
+          <!-- Thermal Warning Box when s < 0.6 mm -->
+          <div id="anodeThermalWarning" class="hidden mt-1 p-2 rounded bg-[#FEF2F2] border border-[#FECACA] text-[10.5px] text-[#DC2626] leading-snug font-medium">
+            ⚠ Cảnh báo nhiệt Anode: ~99% động năng electron hóa nhiệt, cần Anode quay/vát nghiêng để tránh nóng chảy cục bộ.
+          </div>
+        </div>
+
+        <!-- 2. Distance Source - Object d1 -->
+        <div class="space-y-1">
+          <div class="flex justify-between items-center text-xs">
+            <label for="input-d1" class="font-semibold text-[#0F172A]">2. Khoảng cách nguồn – vật (d<sub>1</sub>)</label>
+            <span id="disp-d1" class="mono font-bold text-[#0284C7] bg-[#E0F2FE] px-1.5 py-0.5 rounded border border-[#BAE6FD]">100 cm</span>
+          </div>
+          <input id="input-d1" type="range" min="40" max="120" step="5" value="100" />
+          <div class="flex justify-between text-[10px] text-[#64748B]">
+            <span>40 cm</span>
+            <span>120 cm</span>
+          </div>
+        </div>
+
+        <!-- 3. Distance Object - Detector d2 -->
+        <div class="space-y-1">
+          <div class="flex justify-between items-center text-xs">
+            <label for="input-d2" class="font-semibold text-[#0F172A]">3. Khoảng cách vật – bộ thu (d<sub>2</sub>)</label>
+            <span id="disp-d2" class="mono font-bold text-[#0284C7] bg-[#E0F2FE] px-1.5 py-0.5 rounded border border-[#BAE6FD]">10 cm</span>
+          </div>
+          <input id="input-d2" type="range" min="5" max="50" step="1" value="10" />
+          <div class="flex justify-between text-[10px] text-[#64748B]">
+            <span>5 cm (Sát bộ thu)</span>
+            <span>50 cm (Xa bộ thu)</span>
+          </div>
+        </div>
+
+        <!-- 4. Tube Voltage U -->
+        <div class="space-y-1">
+          <div class="flex justify-between items-center text-xs">
+            <label for="input-U" class="font-semibold text-[#0F172A]">4. Hiệu điện thế ống tia X (U)</label>
+            <span id="disp-U" class="mono font-bold text-[#0F172A] bg-[#F1F5F9] px-1.5 py-0.5 rounded border border-[#CBD5E1]">80 kV</span>
+          </div>
+          <input id="input-U" type="range" min="40" max="120" step="5" value="80" />
+          <div class="flex justify-between text-[10px] text-[#64748B]">
+            <span>40 kV (Tia mềm)</span>
+            <span>120 kV (Đâm xuyên mạnh, tăng tán xạ)</span>
+          </div>
+        </div>
+
+        <!-- Switches 1 & 2 -->
+        <div class="pt-1 border-t border-[#E2E8F0] space-y-2">
+          <!-- Switch 1: Collimator -->
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold text-[#0F172A]">Khẩu độ chuẩn trực Chì (Collimator)</div>
+              <div class="text-[10.5px] text-[#64748B]">Tạo chùm tia X hẹp, giảm tia biên</div>
+            </div>
+            <button id="btnCollimator" class="px-3 py-1.5 rounded text-xs font-bold bg-[#0284C7] text-white border border-[#0284C7] transition shrink-0">
+              THU HẸP
+            </button>
+          </div>
+
+          <!-- Switch 2: Anti-scatter Grid -->
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold text-[#0F172A]">Tấm chống tán xạ Chì – Nhôm</div>
+              <div class="text-[10.5px] text-[#64748B]">Hấp thụ tia X tán xạ trước bộ thu</div>
+            </div>
+            <button id="btnGrid" class="px-3 py-1.5 rounded text-xs font-bold bg-[#16A34A] text-white border border-[#16A34A] transition shrink-0">
+              ĐANG BẬT
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION C: 4 HIGH SCHOOL PHYSICS FORMULAS (REAL-TIME COMPUTATION) -->
+      <div class="bg-white border border-[#D0D7DE] rounded-md p-3 shadow-sm space-y-2.5">
+        <div class="text-xs font-bold uppercase tracking-wide text-[#0F172A] border-b border-[#E2E8F0] pb-1.5">
+          Hệ thống công thức Vật lý THPT (Tính trực tiếp)
+        </div>
+
+        <!-- Formula 1 -->
+        <div class="p-2.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-bold text-[#0F172A]">1. Bề rộng bóng nửa tối (Độ nhòe hình học)</span>
+            <span id="val-Ug" class="mono text-xs font-bold text-[#D97706]">0.060 mm</span>
+          </div>
+          <div class="mono text-xs text-[#0284C7] font-semibold">
+            U<sub>g</sub> = s · (d<sub>2</sub> / d<sub>1</sub>)
+          </div>
+        </div>
+
+        <!-- Formula 2 -->
+        <div class="p-2.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-bold text-[#0F172A]">2. Động năng electron tới Anode</span>
+            <span id="val-Wd" class="mono text-xs font-bold text-[#0F172A]">80 keV (1.28×10⁻¹⁴ J)</span>
+          </div>
+          <div class="mono text-xs text-[#0284C7] font-semibold">
+            W<sub>đ</sub> = e · |U|
+          </div>
+        </div>
+
+        <!-- Formula 3 -->
+        <div class="p-2.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-bold text-[#0F172A]">3. Bước sóng tia X ngắn nhất phát ra</span>
+            <span id="val-lambda" class="mono text-xs font-bold text-[#0F172A]">15.5 pm</span>
+          </div>
+          <div class="mono text-xs text-[#0284C7] font-semibold">
+            λ<sub>min</sub> = (h · c) / (e · |U|)
+          </div>
+        </div>
+
+        <!-- Formula 4 -->
+        <div class="p-2.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-bold text-[#0F172A]">4. Suy giảm cường độ qua lớp mô dày d</span>
+            <span id="val-atten" class="mono text-xs font-bold text-[#0F172A]">I / I₀ = 52.2%</span>
+          </div>
+          <div class="mono text-xs text-[#0284C7] font-semibold">
+            I / I<sub>0</sub> = e<sup>−μ·d</sup>
+          </div>
+          <div id="val-grid-atten" class="text-[10px] text-[#475569]">
+            Trên tấm chống tán xạ: Vách Chì (Z=82) truyền qua &lt;0.5%; Khe Nhôm (Z=13) truyền qua ~89.6%.
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- PRESENTATION QUICK NOTES MODAL (2 CORE CONDITIONS IN SGK) -->
+  <div id="notesModal" class="hidden fixed inset-0 bg-slate-900/45 flex items-center justify-center p-4 z-50">
+    <div class="bg-white border border-[#D0D7DE] rounded-lg max-w-xl w-full shadow-xl overflow-hidden">
+      <div class="px-4 py-3 bg-[#F8FAFC] border-b border-[#D0D7DE] flex items-center justify-between">
+        <h3 class="text-sm font-bold text-[#0F172A]">
+          Ghi chú thuyết trình nhanh • Chuyên đề Vật lý 12 (Mục II.1)
+        </h3>
+        <button id="closeNotesBtn" class="text-xs font-bold px-2.5 py-1 rounded border border-[#D0D7DE] text-[#334155] hover:bg-[#E2E8F0]">
+          Đóng
+        </button>
+      </div>
+      <div class="p-4 space-y-3 text-xs text-[#334155] leading-relaxed">
+        <div class="p-3 rounded bg-[#F0F9FF] border border-[#BAE6FD]">
+          <div class="font-bold text-[#0369A1] text-sm mb-1">
+            Câu hỏi trọng tâm SGK: Nêu điều kiện để thu được hình ảnh sắc nét khi chụp X-quang?
+          </div>
+          <ol class="list-decimal pl-4 space-y-1.5 text-[#0F172A]">
+            <li>
+              <strong>Tạo chùm tia X song song, hẹp:</strong> Thu hẹp chùm electron đập vào vùng tiêu điểm nhỏ (<span class="mono">s</span> nhỏ) trên bề mặt Anode, kết hợp hệ các tấm chì điều chỉnh khẩu độ tại cửa sổ thoát tia X (Collimator) để giảm vùng bóng nửa tối <span class="mono">U<sub>g</sub> = s·(d<sub>2</sub>/d<sub>1</sub>)</span>.
+            </li>
+            <li>
+              <strong>Hấp thụ triệt để tia X tán xạ:</strong> Đặt <em>tấm chống tán xạ</em> (cấu tạo từ các lá Chì xen kẽ Nhôm) ngay phía trên bộ thu tín hiệu. Vách Chì (<span class="mono">Z = 82</span>) hấp thụ mạnh các tia tán xạ đi xiên góc, chỉ cho các tia đi thẳng xuyên qua khe Nhôm (<span class="mono">Z = 13</span>) tới bộ thu.
+            </li>
+          </ol>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="p-2.5 rounded border border-[#D0D7DE] bg-[#F8FAFC]">
+            <div class="font-bold text-[#0F172A] mb-1">Lưu ý 1: Phân biệt 2 bộ phận Chì</div>
+            <p class="text-[11px] text-[#475569]">
+              • <strong>Khẩu độ Chì:</strong> Đặt <em>trước cơ thể</em>, giới hạn độ rộng chùm tia tới.<br/>
+              • <strong>Tấm chống tán xạ:</strong> Đặt <em>sau cơ thể</em> (trên detector), lọc tia tán xạ lệch hướng.
+            </p>
+          </div>
+          <div class="p-2.5 rounded border border-[#D0D7DE] bg-[#F8FAFC]">
+            <div class="font-bold text-[#0F172A] mb-1">Lưu ý 2: Đánh đổi nhiệt Anode</div>
+            <p class="text-[11px] text-[#475569]">
+              ~99% động năng electron (<span class="mono">W<sub>đ</sub> = e|U|</span>) chuyển hóa thành nhiệt trên Anode. Vì vậy Anode phải làm bằng Vonfram chịu nhiệt, vát nghiêng và quay tốc độ cao.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STRICT BOUNDARY-CLAMPED STATE MANAGEMENT
+    // =========================================================================
+    const BOUNDS = {
+      s: { min: 0.2, max: 4.0 },
+      d1: { min: 40, max: 120 },
+      d2: { min: 5, max: 50 },
+      U: { min: 40, max: 120 }
+    };
+
+    function clamp(val, min, max) {
+      return Math.min(max, Math.max(min, val));
+    }
+
+    const state = {
+      s: 0.6,               // Focal spot size (mm)
+      d1: 100,              // Source-to-object distance (cm)
+      d2: 10,               // Object-to-detector distance (cm)
+      U: 80,                // Tube voltage (kV)
+      collimatorNarrow: true, // Collimator aperture state
+      gridEnabled: true,    // Anti-scatter grid state
+      showLabels: true      // 3D labels visibility
+    };
+
+    // Fixed Vertical Coordinate Landmarks in 3D Lab Space
+    const Y_ANODE = 5.2;
+    const Y_COLLIMATOR = 3.3;
+    const Y_DETECTOR = -4.2;
+
+    function computeObjectY() {
+      // Map d2 / (d1 + d2) cleanly between Collimator (3.3) and Detector (-4.2)
+      const ratio = state.d2 / (state.d1 + state.d2);
+      const heightAboveDetector = clamp(0.85 + ratio * 7.8, 0.85, 4.7);
+      return Y_DETECTOR + heightAboveDetector;
+    }
+
+    // =========================================================================
+    // 2. THREE.JS INITIALIZATION WITH FALLBACK GUARD
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let is3DReady = false;
+
+    const viewportEl = document.getElementById('canvas3d');
+    const fallbackEl = document.getElementById('webglFallback');
+
+    try {
+      if (typeof THREE === 'undefined') {
+        throw new Error('Three.js library unavailable');
+      }
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xEDF1F7);
+
+      camera = new THREE.PerspectiveCamera(40, viewportEl.clientWidth / viewportEl.clientHeight, 0.1, 100);
+      camera.position.set(11.2, 1.8, 12.8);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(viewportEl.clientWidth, viewportEl.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      viewportEl.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0, 0.4, 0);
+      controls.minDistance = 4.2;
+      controls.maxDistance = 26;
+
+      is3DReady = true;
+    } catch (err) {
+      fallbackEl.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 3. BUILD CLINICAL 3D X-RAY APPARATUS (PRE-ALLOCATED GEOMETRIES)
+    // =========================================================================
+    let focalSpotMesh, leftLeadBlade, rightLeadBlade, phantomGroup, gridGroup;
+    let umbraMesh, penumbraMesh, primaryBeamMesh;
+    let edgeRaysLine, primaryRaysLine, scatterBlockedLine, scatterPassedLine, scatterImpactPoints;
+    let electronPoints, electronProgress;
+    const ELECTRON_COUNT = 42;
+    const MAX_PRIMARY_RAYS = 15;
+    const MAX_SCATTER_RAYS = 24;
+
+    if (is3DReady) {
+      // Clean Studio Lighting
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.95);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(8, 14, 10);
+      scene.add(dirLight);
+
+      const backLight = new THREE.DirectionalLight(0x93c5fd, 0.4);
+      backLight.position.set(-8, 4, -9);
+      scene.add(backLight);
+
+      // Subtle Technical Floor Grid & Optical Axis Line
+      const floorGrid = new THREE.GridHelper(22, 22, 0x94a3b8, 0xcbd5e1);
+      floorGrid.position.y = Y_DETECTOR - 0.55;
+      scene.add(floorGrid);
+
+      const axisGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, Y_ANODE + 1.2, 0),
+        new THREE.Vector3(0, Y_DETECTOR - 0.5, 0)
+      ]);
+      const axisLine = new THREE.Line(
+        axisGeo,
+        new THREE.LineDashedMaterial({ color: 0x64748b, dashSize: 0.25, gapSize: 0.18 })
+      );
+      axisLine.computeLineDistances();
+      scene.add(axisLine);
+
+      // --- 3.1 X-RAY VACUUM TUBE WITH NECKED GLASS ENVELOPE ---
+      const tubeGroup = new THREE.Group();
+      scene.add(tubeGroup);
+
+      // Central bulbous chamber + narrowed side necks (LatheGeometry)
+      const lathePoints = [
+        new THREE.Vector2(0.0, -3.3),
+        new THREE.Vector2(0.68, -3.3),
+        new THREE.Vector2(0.68, -2.1),
+        new THREE.Vector2(1.38, -1.45),
+        new THREE.Vector2(1.38, 1.45),
+        new THREE.Vector2(0.68, 2.1),
+        new THREE.Vector2(0.68, 3.3),
+        new THREE.Vector2(0.0, 3.3)
+      ];
+      const glassEnvelopeGeo = new THREE.LatheGeometry(lathePoints, 36);
+      glassEnvelopeGeo.rotateZ(Math.PI / 2);
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.34,
+        roughness: 0.12,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const glassEnvelope = new THREE.Mesh(glassEnvelopeGeo, glassMat);
+      glassEnvelope.position.set(-0.2, Y_ANODE, 0);
+      tubeGroup.add(glassEnvelope);
+
+      // Glass outline rings for crisp technical visibility on light background
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.35 });
+      [-2.1, -1.45, 1.45, 2.1].forEach((xOffset, idx) => {
+        const r = (idx === 1 || idx === 2) ? 1.38 : 0.68;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.016, 10, 40), ringMat);
+        ring.rotation.y = Math.PI / 2;
+        ring.position.set(-0.2 + xOffset, Y_ANODE, 0);
+        tubeGroup.add(ring);
+      });
+
+      // Cathode (Left: Focusing cup + glowing tungsten filament)
+      const cathodeStem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.24, 1.3, 20).rotateZ(Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.75, roughness: 0.3 })
+      );
+      cathodeStem.position.set(-2.75, Y_ANODE, 0);
+      tubeGroup.add(cathodeStem);
+
+      const focusingCup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.46, 0.55, 24).rotateZ(Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.25 })
+      );
+      focusingCup.position.set(-2.05, Y_ANODE, 0);
+      tubeGroup.add(focusingCup);
+
+      const filament = new THREE.Mesh(
+        new THREE.TorusGeometry(0.16, 0.04, 10, 20).rotateY(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xea580c })
+      );
+      filament.position.set(-1.78, Y_ANODE, 0);
+      tubeGroup.add(filament);
+
+      // Anode (Right: Copper rotor stem + beveled Tungsten target at 20 deg)
+      const copperRotor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.3, 0.3, 2.1, 24).rotateZ(Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.8, roughness: 0.28 })
+      );
+      copperRotor.position.set(1.75, Y_ANODE, 0);
+      tubeGroup.add(copperRotor);
+
+      const tungstenTarget = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.88, 0.88, 0.58, 32).rotateZ(Math.PI / 2 + 0.38),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.22 })
+      );
+      tungstenTarget.position.set(0.32, Y_ANODE + 0.08, 0);
+      tubeGroup.add(tungstenTarget);
+
+      // Glowing Focal Spot on beveled Anode face (scales dynamically with s)
+      const focalGeo = new THREE.BoxGeometry(0.28, 0.14, 0.48).rotateZ(0.38);
+      focalSpotMesh = new THREE.Mesh(focalGeo, new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      focalSpotMesh.position.set(0, Y_ANODE, 0);
+      tubeGroup.add(focalSpotMesh);
+
+      // Electron Stream Particles (Catot -> Anode)
+      const eGeo = new THREE.BufferGeometry();
+      const ePos = new Float32Array(ELECTRON_COUNT * 3);
+      electronProgress = new Float32Array(ELECTRON_COUNT);
+      for (let i = 0; i < ELECTRON_COUNT; i++) {
+        electronProgress[i] = i / ELECTRON_COUNT;
+      }
+      eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
+      electronPoints = new THREE.Points(
+        eGeo,
+        new THREE.PointsMaterial({ color: 0x16a34a, size: 0.12 })
+      );
+      tubeGroup.add(electronPoints);
+
+      // --- 3.2 COLLIMATOR LEAD PLATES (Hệ chuẩn trực Chì tại cửa sổ thoát) ---
+      const collimatorGroup = new THREE.Group();
+      collimatorGroup.position.y = Y_COLLIMATOR;
+      scene.add(collimatorGroup);
+
+      const leadPlateMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.35 });
+      const plateGeo = new THREE.BoxGeometry(2.6, 0.26, 2.8);
+      leftLeadBlade = new THREE.Mesh(plateGeo, leadPlateMat);
+      rightLeadBlade = new THREE.Mesh(plateGeo, leadPlateMat);
+
+      // Blue technical edge indicator on collimator jaws
+      const jawEdgeGeo = new THREE.BoxGeometry(0.06, 0.28, 2.84);
+      const jawEdgeMat = new THREE.MeshBasicMaterial({ color: 0x0284c7 });
+      const leftEdge = new THREE.Mesh(jawEdgeGeo, jawEdgeMat);
+      leftEdge.position.x = 1.3;
+      leftLeadBlade.add(leftEdge);
+      const rightEdge = new THREE.Mesh(jawEdgeGeo, jawEdgeMat);
+      rightEdge.position.x = -1.3;
+      rightLeadBlade.add(rightEdge);
+
+      collimatorGroup.add(leftLeadBlade, rightLeadBlade);
+
+      // --- 3.3 ANATOMICAL PHANTOM WITH 3D CORONARY ARTERY TREE ---
+      phantomGroup = new THREE.Group();
+      scene.add(phantomGroup);
+
+      const tissueMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.35, 2.35, 0.72, 36).scale(1.12, 1, 0.72),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xfda4af,
+          transparent: true,
+          opacity: 0.34,
+          roughness: 0.4,
+          depthWrite: false
+        })
+      );
+      phantomGroup.add(tissueMesh);
+
+      const tissueBorder = new THREE.Mesh(
+        new THREE.TorusGeometry(2.35, 0.022, 12, 48).rotateX(Math.PI / 2).scale(1.12, 1, 0.72),
+        new THREE.MeshBasicMaterial({ color: 0xe11d48, transparent: true, opacity: 0.5 })
+      );
+      phantomGroup.add(tissueBorder);
+
+      // 3D Coronary Artery Branches inside Phantom
+      const arteryMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.35 });
+      const mainArtery = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 2.6, 20).rotateZ(Math.PI / 2), arteryMat);
+      const subBranch1 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 1.35, 16), arteryMat);
+      subBranch1.rotation.set(0.35, 0, 0.65);
+      subBranch1.position.set(-0.45, 0, 0.42);
+      const subBranch2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 1.25, 16), arteryMat);
+      subBranch2.rotation.set(-0.35, 0, -0.6);
+      subBranch2.position.set(0.55, 0, -0.38);
+      phantomGroup.add(mainArtery, subBranch1, subBranch2);
+
+      // --- 3.4 ANTI-SCATTER GRID (Tấm chống tán xạ Chì – Nhôm, Hình 6.7) ---
+      gridGroup = new THREE.Group();
+      gridGroup.position.set(0, Y_DETECTOR + 0.44, 0);
+      scene.add(gridGroup);
+
+      const gWidth = 6.2;
+      const gDepth = 3.8;
+      const gHeight = 0.28;
+      const numStrips = 33;
+      const stripPitch = gWidth / numStrips;
+
+      const leadLamellaMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.3 });
+      const alInterspaceMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.45, roughness: 0.35, transparent: true, opacity: 0.75 });
+
+      for (let i = 0; i < numStrips; i++) {
+        const x = -gWidth / 2 + stripPitch * (i + 0.5);
+        const isLead = i % 2 === 0;
+        const w = isLead ? stripPitch * 0.44 : stripPitch * 1.56;
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(w, gHeight, gDepth), isLead ? leadLamellaMat : alInterspaceMat);
+        strip.position.x = x;
+        gridGroup.add(strip);
+      }
+
+      const gridEdges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(gWidth + 0.08, gHeight + 0.02, gDepth + 0.08)),
+        new THREE.LineBasicMaterial({ color: 0x0284c7 })
+      );
+      gridGroup.add(gridEdges);
+
+      // --- 3.5 DETECTOR PLATE & UMBRA / PENUMBRA PROJECTION ---
+      const detectorGroup = new THREE.Group();
+      detectorGroup.position.y = Y_DETECTOR;
+      scene.add(detectorGroup);
+
+      const detectorBody = new THREE.Mesh(
+        new THREE.BoxGeometry(6.8, 0.3, 4.4),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 })
+      );
+      detectorBody.position.y = -0.16;
+      detectorGroup.add(detectorBody);
+
+      const detectorSurface = new THREE.Mesh(
+        new THREE.PlaneGeometry(6.4, 4.0).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      detectorSurface.position.y = 0.002;
+      detectorGroup.add(detectorSurface);
+
+      // Penumbra band (Bóng nửa tối U_g - light gray outer transition)
+      penumbraMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, 1.35).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
+      );
+      penumbraMesh.position.y = 0.008;
+      detectorGroup.add(penumbraMesh);
+
+      // Umbra core (Bóng tối - dark slate core)
+      umbraMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 0.85).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x1e293b })
+      );
+      umbraMesh.position.y = 0.014;
+      detectorGroup.add(umbraMesh);
+
+      // --- 3.6 PRE-ALLOCATED DYNAMIC RAY BUFFERS (ZERO GC IN LOOP) ---
+      primaryBeamMesh = new THREE.Mesh(
+        new THREE.BufferGeometry(),
+        new THREE.MeshBasicMaterial({
+          color: 0xfacc15,
+          transparent: true,
+          opacity: 0.16,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      // 16 triangles = 48 vertices (upper cone + lower cone)
+      primaryBeamMesh.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(48 * 3), 3));
+      scene.add(primaryBeamMesh);
+
+      // Geometric edge rays (4 lines = 8 vertices)
+      const edgeGeo = new THREE.BufferGeometry();
+      edgeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3));
+      edgeRaysLine = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0xd97706 }));
+      scene.add(edgeRaysLine);
+
+      // Primary vertical/collimated X-rays
+      const priGeo = new THREE.BufferGeometry();
+      priGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_PRIMARY_RAYS * 2 * 3), 3));
+      primaryRaysLine = new THREE.LineSegments(
+        priGeo,
+        new THREE.LineBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.55 })
+      );
+      scene.add(primaryRaysLine);
+
+      // Scatter rays blocked by Lead lamellae (when grid ON)
+      const scBlkGeo = new THREE.BufferGeometry();
+      scBlkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_SCATTER_RAYS * 2 * 3), 3));
+      scatterBlockedLine = new THREE.LineSegments(
+        scBlkGeo,
+        new THREE.LineBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.85 })
+      );
+      scene.add(scatterBlockedLine);
+
+      // Scatter rays leaking to detector (when grid OFF or partial transmission)
+      const scPassGeo = new THREE.BufferGeometry();
+      scPassGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_SCATTER_RAYS * 2 * 3), 3));
+      scatterPassedLine = new THREE.LineSegments(
+        scPassGeo,
+        new THREE.LineBasicMaterial({ color: 0xea580c, transparent: true, opacity: 0.78 })
+      );
+      scene.add(scatterPassedLine);
+
+      // Red absorption markers on top of Lead lamellae
+      const impactGeo = new THREE.BufferGeometry();
+      impactGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_SCATTER_RAYS * 3), 3));
+      scatterImpactPoints = new THREE.Points(
+        impactGeo,
+        new THREE.PointsMaterial({ color: 0xdc2626, size: 0.14 })
+      );
+      scene.add(scatterImpactPoints);
+    }
+
+    // =========================================================================
+    // 4. UPDATE SIMULATION GEOMETRY, PHYSICS & 2D DETECTOR CANVAS
+    // =========================================================================
+    let targetGridX = 0;
+
+    function updateSimulation() {
+      // Enforce strict bounds
+      state.s = clamp(state.s, BOUNDS.s.min, BOUNDS.s.max);
+      state.d1 = clamp(state.d1, BOUNDS.d1.min, BOUNDS.d1.max);
+      state.d2 = clamp(state.d2, BOUNDS.d2.min, BOUNDS.d2.max);
+      state.U = clamp(state.U, BOUNDS.U.min, BOUNDS.U.max);
+
+      // 1. Exact Physics Calculations
+      const Ug = state.s * (state.d2 / state.d1); // mm
+      const Wd_keV = state.U; // keV
+      const Wd_J = state.U * 1e3 * 1.60217663e-19; // Joules
+      const lambdaMin_pm = 1239.842 / state.U; // pm
+
+      // Attenuation through soft tissue + contrast vessel (d = 2.5 cm, mu depends on U)
+      const muTissue = 0.26 * Math.pow(80 / state.U, 0.65);
+      const transRatio = Math.exp(-muTissue * 2.5) * 100;
+
+      // Scatter fraction reaching detector
+      const baseScatter = 0.28 + ((state.U - 40) / 80) * 0.24 + (state.collimatorNarrow ? 0 : 0.18);
+      const scatterAtDetector = state.gridEnabled ? baseScatter * 0.12 : baseScatter;
+
+      // 2. Update UI Displays & Thermal Warning
+      document.getElementById('disp-s').textContent = `${state.s.toFixed(1)} mm`;
+      document.getElementById('disp-d1').textContent = `${state.d1} cm`;
+      document.getElementById('disp-d2').textContent = `${state.d2} cm`;
+      document.getElementById('disp-U').textContent = `${state.U} kV`;
+
+      const warnEl = document.getElementById('anodeThermalWarning');
+      if (state.s < 0.6) {
+        warnEl.classList.remove('hidden');
+      } else {
+        warnEl.classList.add('hidden');
+      }
+
+      document.getElementById('val-Ug').textContent = `${Ug.toFixed(3)} mm`;
+      document.getElementById('val-Wd').textContent = `${Wd_keV} keV (${(Wd_J * 1e14).toFixed(2)}×10⁻¹⁴ J)`;
+      document.getElementById('val-lambda').textContent = `${lambdaMin_pm.toFixed(1)} pm`;
+      document.getElementById('val-atten').textContent = `I / I₀ = ${transRatio.toFixed(1)}%`;
+
+      document.getElementById('hudUg').textContent = `${Ug.toFixed(3)} mm`;
+      document.getElementById('hudScatter').textContent = state.gridEnabled
+        ? `~${Math.round(scatterAtDetector * 100)}% (Đã lọc)`
+        : `~${Math.round(scatterAtDetector * 100)}% (Nhiễu cao)`;
+      document.getElementById('hudScatter').className = state.gridEnabled
+        ? 'mono font-bold text-[#15803D]'
+        : 'mono font-bold text-[#DC2626]';
+      document.getElementById('hudContrast').textContent = `I/I₀ = ${transRatio.toFixed(0)}%`;
+
+      // Diagnostic Badge & Note
+      const badgeEl = document.getElementById('imageQualityBadge');
+      const noteEl = document.getElementById('hudDiagnosticNote');
+      if (Ug <= 0.12 && state.gridEnabled && state.collimatorNarrow) {
+        badgeEl.textContent = 'Đạt chuẩn sắc nét';
+        badgeEl.className = 'text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]';
+        noteEl.textContent = 'Đủ 2 điều kiện SGK: chùm tia hẹp giảm bóng nửa tối + tấm chống tán xạ lọc nhiễu.';
+      } else if (Ug > 0.45 && !state.gridEnabled) {
+        badgeEl.textContent = 'Nhòe biên & Nhiễu nặng';
+        badgeEl.className = 'text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]';
+        noteEl.textContent = 'Nguồn rộng gây bóng nửa tối lớn kết hợp tia tán xạ làm mờ chi tiết mạch vành.';
+      } else if (Ug > 0.45) {
+        badgeEl.textContent = 'Nhòe bóng nửa tối';
+        badgeEl.className = 'text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]';
+        noteEl.textContent = 'Bề rộng bóng nửa tối Ug lớn khiến ranh giới mạch máu bị nhòe.';
+      } else if (!state.gridEnabled) {
+        badgeEl.textContent = 'Mờ nhiễu do tán xạ';
+        badgeEl.className = 'text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]';
+        noteEl.textContent = 'Tia X tán xạ lệch góc lọt xuống Detector gây sương mù giảm độ rõ nét.';
+      } else {
+        badgeEl.textContent = 'Khá sắc nét';
+        badgeEl.className = 'text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD]';
+        noteEl.textContent = 'Chất lượng hình ảnh tốt; có thể thu hẹp thêm tiêu điểm s hoặc đưa vật sát bộ thu.';
+      }
+
+      // 3. Update 3D Scene Geometry if Ready
+      if (is3DReady) {
+        const objY = computeObjectY();
+        phantomGroup.position.y = objY;
+
+        // Focal spot width in 3D scene units
+        const visualS = 0.14 + ((state.s - 0.2) / 3.8) * 1.35;
+        focalSpotMesh.scale.set(visualS / 0.28, 1, 1);
+
+        // Collimator opening
+        const halfOpening = state.collimatorNarrow ? 0.95 : 2.15;
+        leftLeadBlade.position.x = -halfOpening - 1.3;
+        rightLeadBlade.position.x = halfOpening + 1.3;
+
+        // Grid target X (slides to side smoothly when turned OFF)
+        targetGridX = state.gridEnabled ? 0 : -6.8;
+
+        // Geometric Umbra & Penumbra widths on Detector
+        const halfS = visualS * 0.5;
+        const objHalfW = 1.3;
+        const tProj = (Y_ANODE - Y_DETECTOR) / (Y_ANODE - objY);
+
+        const xLeftInner = halfS + (-objHalfW - halfS) * tProj;
+        const xLeftOuter = -halfS + (-objHalfW + halfS) * tProj;
+        const xRightInner = -halfS + (objHalfW + halfS) * tProj;
+        const xRightOuter = halfS + (objHalfW - halfS) * tProj;
+
+        const umbraW = Math.max(0.18, xRightInner - xLeftInner);
+        const penumbraW = Math.max(umbraW + 0.04, xRightOuter - xLeftOuter);
+
+        umbraMesh.scale.set(umbraW / 2.6, 1, 1);
+        penumbraMesh.scale.set(penumbraW / 3.2, 1, 1);
+
+        // Update 4 Geometric Edge Rays
+        const edgeArr = edgeRaysLine.geometry.attributes.position.array;
+        const setSeg = (arr, idx, x1, y1, z1, x2, y2, z2) => {
+          const o = idx * 6;
+          arr[o] = x1; arr[o + 1] = y1; arr[o + 2] = z1;
+          arr[o + 3] = x2; arr[o + 4] = y2; arr[o + 5] = z2;
+        };
+        setSeg(edgeArr, 0, halfS, Y_ANODE, 0, xLeftInner, Y_DETECTOR + 0.015, 0);
+        setSeg(edgeArr, 1, -halfS, Y_ANODE, 0, xLeftOuter, Y_DETECTOR + 0.015, 0);
+        setSeg(edgeArr, 2, -halfS, Y_ANODE, 0, xRightInner, Y_DETECTOR + 0.015, 0);
+        setSeg(edgeArr, 3, halfS, Y_ANODE, 0, xRightOuter, Y_DETECTOR + 0.015, 0);
+        edgeRaysLine.geometry.attributes.position.needsUpdate = true;
+
+        // Update Primary Rays & Volumetric Cone
+        const ratioColDet = (Y_ANODE - Y_DETECTOR) / (Y_ANODE - Y_COLLIMATOR);
+        const halfBeamDet = Math.min(3.1, halfOpening * ratioColDet * 0.74 + halfS * 0.6);
+
+        updateBeamConeVertices(primaryBeamMesh.geometry.attributes.position.array, halfS, Y_ANODE, halfOpening, Y_COLLIMATOR, halfBeamDet, Y_DETECTOR + 0.02);
+        primaryBeamMesh.geometry.attributes.position.needsUpdate = true;
+
+        const priArr = primaryRaysLine.geometry.attributes.position.array;
+        for (let i = 0; i < MAX_PRIMARY_RAYS; i++) {
+          const frac = (i / (MAX_PRIMARY_RAYS - 1)) * 2 - 1;
+          setSeg(priArr, i, frac * halfS * 0.85, Y_ANODE, 0, frac * halfBeamDet * 0.94, Y_DETECTOR + 0.015, 0);
+        }
+        primaryRaysLine.geometry.attributes.position.needsUpdate = true;
+
+        // Update Scatter Rays (Blocked by Lead vs Passing to Detector)
+        const activeScatter = Math.round(8 + ((state.U - 40) / 80) * 10 + (state.collimatorNarrow ? 0 : 6));
+        const blkArr = scatterBlockedLine.geometry.attributes.position.array;
+        const passArr = scatterPassedLine.geometry.attributes.position.array;
+        const impArr = scatterImpactPoints.geometry.attributes.position.array;
+        const yGridTop = Y_DETECTOR + 0.58;
+
+        for (let i = 0; i < MAX_SCATTER_RAYS; i++) {
+          if (i >= activeScatter) {
+            setSeg(blkArr, i, 0, 0, 0, 0, 0, 0);
+            setSeg(passArr, i, 0, 0, 0, 0, 0, 0);
+            impArr[i * 3] = 0; impArr[i * 3 + 1] = -99; impArr[i * 3 + 2] = 0;
+            continue;
+          }
+          const seed = (i + 1) * 2.39996;
+          const sx = Math.sin(seed * 4.1) * Math.min(halfOpening * 0.9, 2.0);
+          const sz = Math.cos(seed * 3.3) * 0.85;
+          const angle = (i % 2 === 0 ? 1 : -1) * (0.28 + (i % 5) * 0.11);
+
+          if (state.gridEnabled) {
+            // 90% blocked by Lead lamellae, 10% slight forward angle passes Aluminum
+            const isBlocked = (i % 8 !== 0);
+            const targetY = isBlocked ? yGridTop : Y_DETECTOR + 0.015;
+            const effAngle = isBlocked ? angle : angle * 0.22;
+            const ex = sx + Math.tan(effAngle) * (objY - targetY);
+            const ez = sz + Math.sin(seed * 2.7) * 0.45;
+
+            if (isBlocked) {
+              setSeg(blkArr, i, sx, objY - 0.1, sz, ex, targetY, ez);
+              setSeg(passArr, i, 0, 0, 0, 0, 0, 0);
+              impArr[i * 3] = ex; impArr[i * 3 + 1] = targetY; impArr[i * 3 + 2] = ez;
+            } else {
+              setSeg(blkArr, i, 0, 0, 0, 0, 0, 0);
+              setSeg(passArr, i, sx, objY - 0.1, sz, ex, targetY, ez);
+              impArr[i * 3] = 0; impArr[i * 3 + 1] = -99; impArr[i * 3 + 2] = 0;
+            }
+          } else {
+            // Grid OFF: all scattered rays pass directly to detector
+            const targetY = Y_DETECTOR + 0.015;
+            const ex = sx + Math.tan(angle) * (objY - targetY);
+            const ez = sz + Math.sin(seed * 2.7) * 0.65;
+            setSeg(blkArr, i, 0, 0, 0, 0, 0, 0);
+            setSeg(passArr, i, sx, objY - 0.1, sz, ex, targetY, ez);
+            impArr[i * 3] = 0; impArr[i * 3 + 1] = -99; impArr[i * 3 + 2] = 0;
+          }
+        }
+        scatterBlockedLine.geometry.attributes.position.needsUpdate = true;
+        scatterPassedLine.geometry.attributes.position.needsUpdate = true;
+        scatterImpactPoints.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // 4. Render 2D Detector Angiogram Canvas
+      renderDetector2D(Ug, transRatio, scatterAtDetector);
+    }
+
+    function updateBeamConeVertices(arr, wTop, yTop, wMid, yMid, wBot, yBot) {
+      const z = 1.65;
+      let ptr = 0;
+      const pushQuad = (x1t, x2t, yt, x1b, x2b, yb) => {
+        // Front
+        arr[ptr++] = x1t; arr[ptr++] = yt; arr[ptr++] = z;
+        arr[ptr++] = x2t; arr[ptr++] = yt; arr[ptr++] = z;
+        arr[ptr++] = x2b; arr[ptr++] = yb; arr[ptr++] = z;
+        arr[ptr++] = x1t; arr[ptr++] = yt; arr[ptr++] = z;
+        arr[ptr++] = x2b; arr[ptr++] = yb; arr[ptr++] = z;
+        arr[ptr++] = x1b; arr[ptr++] = yb; arr[ptr++] = z;
+        // Back
+        arr[ptr++] = x1t; arr[ptr++] = yt; arr[ptr++] = -z;
+        arr[ptr++] = x2b; arr[ptr++] = yb; arr[ptr++] = -z;
+        arr[ptr++] = x2t; arr[ptr++] = yt; arr[ptr++] = -z;
+        arr[ptr++] = x1t; arr[ptr++] = yt; arr[ptr++] = -z;
+        arr[ptr++] = x1b; arr[ptr++] = yb; arr[ptr++] = -z;
+        arr[ptr++] = x2b; arr[ptr++] = yb; arr[ptr++] = -z;
+        // Left & Right side walls
+        arr[ptr++] = x1t; arr[ptr++] = yt; arr[ptr++] = -z;
+        arr[ptr++] = x1t; arr[ptr++] = yt; arr[ptr++] = z;
+        arr[ptr++] = x1b; arr[ptr++] = yb; arr[ptr++] = z;
+        arr[ptr++] = x1t; arr[ptr++] = yt; arr[ptr++] = -z;
+        arr[ptr++] = x1b; arr[ptr++] = yb; arr[ptr++] = z;
+        arr[ptr++] = x1b; arr[ptr++] = yb; arr[ptr++] = -z;
+
+        arr[ptr++] = x2t; arr[ptr++] = yt; arr[ptr++] = -z;
+        arr[ptr++] = x2b; arr[ptr++] = yb; arr[ptr++] = z;
+        arr[ptr++] = x2t; arr[ptr++] = yt; arr[ptr++] = z;
+        arr[ptr++] = x2t; arr[ptr++] = yt; arr[ptr++] = -z;
+        arr[ptr++] = x2b; arr[ptr++] = yb; arr[ptr++] = -z;
+        arr[ptr++] = x2b; arr[ptr++] = yb; arr[ptr++] = z;
+      };
+      pushQuad(-wTop, wTop, yTop, -wMid, wMid, yMid);
+      pushQuad(-wMid, wMid, yMid, -wBot, wBot, yBot);
+    }
+
+    // =========================================================================
+    // 5. REAL-TIME 2D DETECTOR CORONARY ANGIOGRAM SYNTHESIS (FIG 6.4)
+    // =========================================================================
+    const detCanvas = document.getElementById('detectorCanvas');
+    const detCtx = detCanvas.getContext('2d');
+
+    function renderDetector2D(Ug, transRatio, scatterFraction) {
+      const w = detCanvas.width;
+      const h = detCanvas.height;
+
+      detCtx.clearRect(0, 0, w, h);
+
+      // Background radiographic exposure brightness scales with U (kV)
+      const bgLum = Math.round(165 + ((state.U - 40) / 80) * 65);
+      detCtx.fillStyle = `rgb(${bgLum}, ${bgLum}, ${bgLum + 4})`;
+      detCtx.fillRect(0, 0, w, h);
+
+      // Vessel contrast opacity depends on attenuation exp(-mu*d)
+      const contrastAlpha = clamp(1.15 - (transRatio / 100) * 0.72, 0.35, 0.95);
+
+      // Geometric unsharpness blur directly proportional to Ug (mm)
+      const blurPx = clamp(Ug * 6.8, 0.2, 11.0);
+
+      detCtx.save();
+      detCtx.filter = `blur(${blurPx.toFixed(2)}px)`;
+      detCtx.strokeStyle = `rgba(24, 32, 46, ${contrastAlpha.toFixed(2)})`;
+      detCtx.lineCap = 'round';
+      detCtx.lineJoin = 'round';
+
+      // Left Main & Left Anterior Descending (LAD) Coronary Artery
+      detCtx.lineWidth = 9.5;
+      detCtx.beginPath();
+      detCtx.moveTo(26, 40);
+      detCtx.quadraticCurveTo(72, 34, 102, 52);
+      detCtx.quadraticCurveTo(142, 76, 172, 152);
+      detCtx.stroke();
+
+      // Circumflex Branch
+      detCtx.lineWidth = 7;
+      detCtx.beginPath();
+      detCtx.moveTo(68, 40);
+      detCtx.quadraticCurveTo(56, 98, 46, 170);
+      detCtx.stroke();
+
+      // Diagonal & Septal Fine Branches (test spatial resolution!)
+      detCtx.lineWidth = 2.6;
+      detCtx.beginPath();
+      detCtx.moveTo(104, 54);
+      detCtx.quadraticCurveTo(98, 102, 88, 160);
+      detCtx.moveTo(132, 82);
+      detCtx.quadraticCurveTo(126, 124, 122, 172);
+      detCtx.moveTo(60, 82);
+      detCtx.quadraticCurveTo(78, 108, 82, 145);
+      detCtx.stroke();
+
+      detCtx.lineWidth = 1.5;
+      detCtx.beginPath();
+      detCtx.moveTo(148, 108);
+      detCtx.lineTo(136, 150);
+      detCtx.moveTo(94, 96);
+      detCtx.lineTo(108, 138);
+      detCtx.stroke();
+
+      detCtx.restore();
+
+      // Collimator Shutter Frame when Narrow Collimation is ON
+      if (state.collimatorNarrow) {
+        detCtx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        detCtx.fillRect(0, 0, 18, h);
+        detCtx.fillRect(w - 18, 0, 18, h);
+      }
+
+      // Scatter Fog & Quantum Noise Overlay proportional to scatterFraction
+      if (scatterFraction > 0.08) {
+        const fogAlpha = clamp((scatterFraction - 0.05) * 1.15, 0, 0.65);
+        detCtx.fillStyle = `rgba(241, 245, 249, ${fogAlpha.toFixed(2)})`;
+        detCtx.fillRect(0, 0, w, h);
+
+        // Deterministic scatter speckles
+        detCtx.fillStyle = `rgba(255, 255, 255, ${(fogAlpha * 0.55).toFixed(2)})`;
+        const dotCount = Math.round(scatterFraction * 360);
+        for (let i = 0; i < dotCount; i++) {
+          const rx = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+          const ry = Math.abs(Math.sin(i * 78.233) * 43758.5453) % 1;
+          detCtx.fillRect(rx * w, ry * h, 2, 2);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. 3D PROJECTED ANNOTATIONS (7 REQUIRED LABELS)
+    // =========================================================================
+    const annotationsLayer = document.getElementById('annotationsLayer');
+    const labelDefs = [
+      { id: 'lbl-electron', text: 'Chùm electron', accent: '#16A34A', getPos: () => new THREE.Vector3(-1.35, Y_ANODE + 0.55, 0) },
+      { id: 'lbl-anode', text: 'Anode & Tiêu điểm (s)', accent: '#D97706', getPos: () => new THREE.Vector3(0.55, Y_ANODE + 1.15, 0) },
+      { id: 'lbl-collimator', text: 'Tấm chì chuẩn trực', accent: '#0284C7', getPos: () => new THREE.Vector3(-2.85, Y_COLLIMATOR, 0.5) },
+      { id: 'lbl-phantom', text: 'Cơ thể / Mạch vành', accent: '#E11D48', getPos: () => new THREE.Vector3(2.95, computeObjectY(), 0) },
+      { id: 'lbl-scatter', text: 'Tia X tán xạ', accent: '#DC2626', getPos: () => new THREE.Vector3(-1.95, (computeObjectY() + Y_DETECTOR) * 0.52, 0.4) },
+      { id: 'lbl-grid', text: 'Tấm chống tán xạ (Chì – Nhôm)', accent: '#334155', getPos: () => new THREE.Vector3(3.35, Y_DETECTOR + 0.48, 0.6) },
+      { id: 'lbl-detector', text: 'Bộ thu tín hiệu (Bóng tối & Bóng nửa tối)', accent: '#0F172A', getPos: () => new THREE.Vector3(0, Y_DETECTOR - 0.55, 2.2) }
+    ];
+
+    labelDefs.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'tech-label';
+      div.style.borderLeftColor = item.accent;
+      div.textContent = item.text;
+      annotationsLayer.appendChild(div);
+      item.el = div;
+    });
+
+    function updateProjectedLabels() {
+      if (!is3DReady || !state.showLabels) {
+        annotationsLayer.style.opacity = '0';
+        return;
+      }
+      annotationsLayer.style.opacity = '1';
+      const w = viewportEl.clientWidth;
+      const h = viewportEl.clientHeight;
+
+      labelDefs.forEach(item => {
+        if (item.id === 'lbl-grid' && !state.gridEnabled) {
+          item.el.style.display = 'none';
+          return;
+        }
+        item.el.style.display = 'block';
+
+        const p = item.getPos();
+        p.project(camera);
+
+        // Hide if behind camera (p.z > 1) or outside viewport bounds
+        if (p.z > 1) {
+          item.el.style.opacity = '0';
+          return;
+        }
+        const x = (p.x * 0.5 + 0.5) * w;
+        const y = (-p.y * 0.5 + 0.5) * h;
+
+        if (x < 12 || x > w - 12 || y < 12 || y > h - 12) {
+          item.el.style.opacity = '0';
+        } else {
+          item.el.style.left = `${x}px`;
+          item.el.style.top = `${y}px`;
+          item.el.style.opacity = '1';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 7. CAMERA PRESETS & UI EVENT BINDINGS
+    // =========================================================================
+    let camTargetPos = null;
+    let camTargetLook = null;
+
+    const cameraViews = {
+      overview: { pos: new THREE.Vector3(11.2, 1.8, 12.8), look: new THREE.Vector3(0, 0.4, 0) },
+      optics: { pos: new THREE.Vector3(0, -0.4, 13.5), look: new THREE.Vector3(0, -0.6, 0) },
+      anode: { pos: new THREE.Vector3(-0.2, Y_ANODE + 0.3, 5.4), look: new THREE.Vector3(-0.3, Y_ANODE - 0.1, 0) },
+      grid: { pos: new THREE.Vector3(3.4, Y_DETECTOR + 1.55, 4.4), look: new THREE.Vector3(0, Y_DETECTOR + 0.3, 0) }
+    };
+
+    function switchCameraView(key) {
+      const v = cameraViews[key];
+      if (!v || !is3DReady) return;
+      camTargetPos = v.pos.clone();
+      camTargetLook = v.look.clone();
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cam === key);
+      });
+    }
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchCameraView(btn.dataset.cam));
+    });
+
+    // Bind Sliders
+    function bindRange(id, key, parser) {
+      const input = document.getElementById(id);
+      input.addEventListener('input', () => {
+        state[key] = parser(input.value);
+        clearPresetHighlight();
+        updateSimulation();
+      });
+    }
+
+    bindRange('input-s', 's', parseFloat);
+    bindRange('input-d1', 'd1', parseInt);
+    bindRange('input-d2', 'd2', parseInt);
+    bindRange('input-U', 'U', parseInt);
+
+    // Switches
+    const btnCollimator = document.getElementById('btnCollimator');
+    const btnGrid = document.getElementById('btnGrid');
+
+    function syncSwitchButtons() {
+      if (state.collimatorNarrow) {
+        btnCollimator.textContent = 'THU HẸP';
+        btnCollimator.className = 'px-3 py-1.5 rounded text-xs font-bold bg-[#0284C7] text-white border border-[#0284C7] transition shrink-0';
+      } else {
+        btnCollimator.textContent = 'MỞ RỘNG';
+        btnCollimator.className = 'px-3 py-1.5 rounded text-xs font-bold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1] transition shrink-0';
+      }
+
+      if (state.gridEnabled) {
+        btnGrid.textContent = 'ĐANG BẬT';
+        btnGrid.className = 'px-3 py-1.5 rounded text-xs font-bold bg-[#16A34A] text-white border border-[#16A34A] transition shrink-0';
+      } else {
+        btnGrid.textContent = 'ĐÃ TẮT';
+        btnGrid.className = 'px-3 py-1.5 rounded text-xs font-bold bg-[#DC2626] text-white border border-[#DC2626] transition shrink-0';
+      }
+    }
+
+    btnCollimator.addEventListener('click', () => {
+      state.collimatorNarrow = !state.collimatorNarrow;
+      syncSwitchButtons();
+      clearPresetHighlight();
+      updateSimulation();
+    });
+
+    btnGrid.addEventListener('click', () => {
+      state.gridEnabled = !state.gridEnabled;
+      syncSwitchButtons();
+      clearPresetHighlight();
+      updateSimulation();
+    });
+
+    // 3 Textbook Scenario Presets
+    const textbookPresets = {
+      wide: { s: 3.2, d1: 65, d2: 28, U: 85, collimatorNarrow: false, gridEnabled: false },
+      narrow_no_grid: { s: 0.6, d1: 100, d2: 10, U: 85, collimatorNarrow: true, gridEnabled: false },
+      optimal: { s: 0.6, d1: 100, d2: 10, U: 80, collimatorNarrow: true, gridEnabled: true }
+    };
+
+    function clearPresetHighlight() {
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    }
+
+    function applyPreset(key) {
+      const cfg = textbookPresets[key];
+      if (!cfg) return;
+      Object.assign(state, cfg);
+
+      document.getElementById('input-s').value = state.s;
+      document.getElementById('input-d1').value = state.d1;
+      document.getElementById('input-d2').value = state.d2;
+      document.getElementById('input-U').value = state.U;
+      syncSwitchButtons();
+
+      document.querySelectorAll('.preset-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.preset === key);
+      });
+      updateSimulation();
+    }
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('resetDefaultBtn').addEventListener('click', () => {
+      applyPreset('optimal');
+      switchCameraView('overview');
+    });
+
+    // Toggle 3D Annotations
+    const toggleLabelsBtn = document.getElementById('toggleLabelsBtn');
+    toggleLabelsBtn.addEventListener('click', () => {
+      state.showLabels = !state.showLabels;
+      toggleLabelsBtn.textContent = state.showLabels ? 'Nhãn chú thích: BẬT' : 'Nhãn chú thích: TẮT';
+    });
+
+    // Presentation Quick Notes Modal
+    const notesModal = document.getElementById('notesModal');
+    document.getElementById('openNotesBtn').addEventListener('click', () => notesModal.classList.remove('hidden'));
+    document.getElementById('closeNotesBtn').addEventListener('click', () => notesModal.classList.add('hidden'));
+    notesModal.addEventListener('click', (e) => {
+      if (e.target === notesModal) notesModal.classList.add('hidden');
+    });
+
+    // Resize Handler
+    window.addEventListener('resize', () => {
+      if (!is3DReady || !viewportEl.clientWidth || !viewportEl.clientHeight) return;
+      camera.aspect = viewportEl.clientWidth / viewportEl.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(viewportEl.clientWidth, viewportEl.clientHeight);
+    });
+
+    // =========================================================================
+    // 8. 60FPS ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (!is3DReady) return;
+
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      // Animate Electron Beam from Cathode (-1.78) to Anode (0.0)
+      const beamSpeed = 1.6 + (state.U / 120) * 2.5;
+      const spread = 0.03 + ((state.s - 0.2) / 3.8) * 0.18;
+      const ePosAttr = electronPoints.geometry.attributes.position;
+
+      for (let i = 0; i < ELECTRON_COUNT; i++) {
+        electronProgress[i] += dt * beamSpeed;
+        if (electronProgress[i] > 1) electronProgress[i] -= 1;
+        const t = electronProgress[i];
+        ePosAttr.array[i * 3] = -1.78 + t * 1.78;
+        ePosAttr.array[i * 3 + 1] = Y_ANODE + Math.sin(i * 1.9 + elapsed * 7) * spread * (0.25 + 0.75 * t);
+        ePosAttr.array[i * 3 + 2] = Math.cos(i * 2.3 + elapsed * 7) * spread * (0.25 + 0.75 * t);
+      }
+      ePosAttr.needsUpdate = true;
+
+      // Smoothly slide Anti-scatter Grid when toggled ON/OFF
+      gridGroup.position.x += (targetGridX - gridGroup.position.x) * 0.14;
+
+      // Smooth Camera Preset Transition
+      if (camTargetPos && camTargetLook) {
+        camera.position.lerp(camTargetPos, 0.09);
+        controls.target.lerp(camTargetLook, 0.09);
+        if (camera.position.distanceTo(camTargetPos) < 0.04) {
+          camTargetPos = null;
+          camTargetLook = null;
+        }
+      }
+
+      controls.update();
+      updateProjectedLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      syncSwitchButtons();
+      updateSimulation();
+      animate();
+    };
+  </script>
+</body>
+</html>
