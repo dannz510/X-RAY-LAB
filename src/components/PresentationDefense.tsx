@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronUp, Send, XCircle } from "lucide-react";
+import { useAppSettings } from "../i18n/AppContext";
 
 interface SlideItem {
   num: string;
@@ -135,6 +136,8 @@ const MINI_LAB_QUIZ = [
 ];
 
 export function PresentationDefense() {
+  const { lang } = useAppSettings();
+  const isVi = lang === "vi";
   const [openQaIdx, setOpenQaIdx] = useState<number | null>(0);
   const [selectedQuestion, setSelectedQuestion] = useState(QA_BANK[0].q);
   const [userAnswer, setUserAnswer] = useState("");
@@ -179,32 +182,40 @@ export function PresentationDefense() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
+    <div className="max-w-6xl mx-auto p-3 sm:p-6 space-y-6">
       {/* 1. SLIDE-BY-SLIDE PRESENTATION SCRIPT */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <div className="border-b border-slate-100 pb-3">
-          <h2 className="text-base font-semibold text-slate-900">
-            Kịch bản thuyết trình trọn vẹn · Phần II (Mục 1: Cải thiện độ sắc nét)
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 space-y-4">
+        <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {isVi
+              ? "Kịch bản thuyết trình trọn vẹn · Phần II (Mục 1: Cải thiện độ sắc nét)"
+              : "Complete 5-Slide Presentation Script · Part II (Improving Sharpness)"}
           </h2>
-          <p className="text-xs text-slate-600 mt-0.5">
-            5 slide cô đọng kết hợp trực tiếp với các góc nhìn và kịch bản mô phỏng 3D trong bài trình bày trên lớp.
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+            {isVi
+              ? "5 slide cô đọng kết hợp trực tiếp với các góc nhìn và kịch bản mô phỏng 3D trong bài trình bày trên lớp."
+              : "5 structured presentation slides paired with live 3D camera angles and textbook presets."}
           </p>
         </div>
 
         <div className="space-y-3">
           {SLIDE_DECK.map((slide) => (
-            <div key={slide.num} className="p-4 rounded-md border border-slate-200 bg-slate-50 grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div key={slide.num} className="p-3.5 sm:p-4 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 grid grid-cols-1 lg:grid-cols-12 gap-3">
               <div className="lg:col-span-4 space-y-1">
-                <div className="text-xs font-mono font-semibold text-sky-700">{slide.num}</div>
-                <div className="text-sm font-semibold text-slate-900">{slide.title}</div>
-                <div className="text-xs text-slate-600">{slide.displayText}</div>
+                <div className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-400">{slide.num}</div>
+                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{slide.title}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-400">{slide.displayText}</div>
               </div>
-              <div className="lg:col-span-3 text-xs text-slate-600 bg-white border border-slate-200 rounded p-2.5">
-                <span className="font-semibold text-slate-900 block mb-1">Thao tác trực quan:</span>
+              <div className="lg:col-span-3 text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded p-2.5">
+                <span className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                  {isVi ? "Thao tác trực quan:" : "Live Visual Cue:"}
+                </span>
                 {slide.visualCue}
               </div>
-              <div className="lg:col-span-5 text-xs text-slate-800 bg-white border border-slate-200 rounded p-2.5 leading-relaxed">
-                <span className="font-semibold text-slate-900 block mb-1">Lời dẫn thuyết trình:</span>
+              <div className="lg:col-span-5 text-xs text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded p-2.5 leading-relaxed">
+                <span className="font-semibold text-slate-900 dark:text-slate-100 block mb-1">
+                  {isVi ? "Lời dẫn thuyết trình:" : "Presenter Script:"}
+                </span>
                 “{slide.script}”
               </div>
             </div>
@@ -212,22 +223,24 @@ export function PresentationDefense() {
         </div>
       </section>
 
-      {/* 2. CALIBRATED Q&A EVALUATOR (GEMINI DECISION 1) */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <div className="border-b border-slate-100 pb-3">
-          <h2 className="text-base font-semibold text-slate-900">
-            Kiểm tra &amp; Chấm điểm câu trả lời phản biện (Rubric Vật lý 12)
+      {/* 2. CALIBRATED Q&A EVALUATOR */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 space-y-4">
+        <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {isVi ? "Kiểm tra & Chấm điểm câu trả lời phản biện (Rubric Vật lý 12)" : "Q&A Defense Evaluator (Physics 12 Rubric)"}
           </h2>
-          <p className="text-xs text-slate-600 mt-0.5">
-            Nhập phần trả lời của bạn để đánh giá tự động theo 4 tiêu chí chuẩn SGK bằng Gemini Decisions API.
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+            {isVi
+              ? "Nhập phần trả lời của bạn để đánh giá tự động theo 4 tiêu chí chuẩn SGK."
+              : "Type your oral defense answer to score against the 4-tier Physics 12 rubric."}
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-7 space-y-3">
             <div>
-              <label htmlFor="qa-select" className="block text-xs font-semibold text-slate-800 mb-1">
-                Chọn câu hỏi phản biện
+              <label htmlFor="qa-select" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                {isVi ? "Chọn câu hỏi phản biện" : "Select Defense Question"}
               </label>
               <select
                 id="qa-select"
@@ -236,7 +249,7 @@ export function PresentationDefense() {
                   setSelectedQuestion(e.target.value);
                   setEvalResult(null);
                 }}
-                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 bg-white focus:outline-none focus:border-sky-600"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-600"
               >
                 {QA_BANK.map((item) => (
                   <option key={item.q} value={item.q}>
@@ -247,8 +260,8 @@ export function PresentationDefense() {
             </div>
 
             <div>
-              <label htmlFor="qa-answer" className="block text-xs font-semibold text-slate-800 mb-1">
-                Câu trả lời của bạn
+              <label htmlFor="qa-answer" className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                {isVi ? "Câu trả lời của bạn" : "Your Answer"}
               </label>
               <textarea
                 id="qa-answer"
@@ -256,11 +269,11 @@ export function PresentationDefense() {
                 value={userAnswer}
                 onChange={(e) => setUserAnswer(e.target.value)}
                 placeholder="Ví dụ: Để thu ảnh sắc nét cần tạo chùm tia X song song, hẹp (tiêu điểm s nhỏ + khẩu độ chì) để giảm bóng nửa tối Ug, đồng thời dùng tấm chống tán xạ Chì-Nhôm chặn tia tán xạ..."
-                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 bg-white focus:outline-none focus:border-sky-600 leading-relaxed"
+                className="w-full px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-600 leading-relaxed"
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 disabled={isEvaluating || userAnswer.trim().length < 5}
@@ -268,31 +281,35 @@ export function PresentationDefense() {
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                {isEvaluating ? "Đang chấm theo Rubric..." : "Chấm điểm & Kiểm tra bẫy"}
+                {isEvaluating
+                  ? isVi ? "Đang chấm theo Rubric..." : "Grading..."
+                  : isVi ? "Chấm điểm & Kiểm tra bẫy" : "Grade Answer"}
               </button>
 
-              {evalError && <span className="text-xs text-red-700 font-medium">{evalError}</span>}
+              {evalError && <span className="text-xs text-red-700 dark:text-red-400 font-medium">{evalError}</span>}
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-slate-900 border-b border-slate-200 pb-2">
-              Kết quả đánh giá theo Rubric
+          <div className="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-md p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-700 pb-2">
+              {isVi ? "Kết quả đánh giá theo Rubric" : "Rubric Evaluation Result"}
             </h3>
 
             {!evalResult ? (
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Hãy nhập câu trả lời và bấm nút chấm điểm để xem mức độ đáp ứng từng tiêu chí vật lý (độ chính xác chùm tia hẹp, lưới Chì–Nhôm và kiểm tra bẫy nhầm lẫn).
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                {isVi
+                  ? "Hãy nhập câu trả lời và bấm nút chấm điểm để xem mức độ đáp ứng từng tiêu chí vật lý (độ chính xác chùm tia hẹp, lưới Chì–Nhôm và kiểm tra bẫy nhầm lẫn)."
+                  : "Enter your answer and click Grade Answer to evaluate narrow-beam reasoning, Pb–Al grid concepts, and physics misconceptions."}
               </p>
             ) : (
               <div className="space-y-3 text-xs">
-                <div className="p-2.5 rounded bg-white border border-slate-200">
-                  <div className="text-[11px] text-slate-500">Xếp loại tổng thể</div>
-                  <div className="font-semibold text-slate-900 mt-0.5">
+                <div className="p-2.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">{isVi ? "Xếp loại tổng thể" : "Overall Tier"}</div>
+                  <div className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
                     {tierLabelsVi[roundedTier] ?? tierLabelsVi[0]}
                   </div>
-                  <div className="font-mono text-[11px] text-sky-700 tabular-nums mt-1">
-                    Điểm kỳ vọng: {tierScore.toFixed(2)} / 3.00 · Độ tin cậy:{" "}
+                  <div className="font-mono text-[11px] text-sky-700 dark:text-sky-400 tabular-nums mt-1">
+                    {isVi ? "Điểm kỳ vọng:" : "Expected Score:"} {tierScore.toFixed(2)} / 3.00 ·{" "}
                     {Math.round((evalResult.answers.rubric_tier?.confidence ?? 0) * 100)}%
                   </div>
                 </div>
@@ -300,30 +317,30 @@ export function PresentationDefense() {
                 {[
                   {
                     key: "mentions_narrow_beam" as const,
-                    label: "Nêu được chùm tia hẹp / tiêu điểm nhỏ / chuẩn trực",
+                    label: isVi ? "Nêu được chùm tia hẹp / tiêu điểm nhỏ / chuẩn trực" : "Mentions narrow beam / focal spot / collimation",
                   },
                   {
                     key: "mentions_antiscatter" as const,
-                    label: "Nêu được tấm chống tán xạ Chì – Nhôm lọc tia lệch góc",
+                    label: isVi ? "Nêu được tấm chống tán xạ Chì – Nhôm lọc tia lệch góc" : "Mentions Pb–Al anti-scatter grid filtering",
                   },
                   {
                     key: "avoids_physics_traps" as const,
-                    label: "Không mắc bẫy nhầm lẫn (e⁻ vs tia X, 2 hệ Chì)",
+                    label: isVi ? "Không mắc bẫy nhầm lẫn (e⁻ vs tia X, 2 hệ Chì)" : "Free of physics misconceptions",
                   },
                 ].map((chk) => {
                   const ans = evalResult.answers[chk.key];
                   const passed = (ans?.noul ?? 0) >= 0.5;
                   return (
-                    <div key={chk.key} className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded px-2.5 py-2">
+                    <div key={chk.key} className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded px-2.5 py-2">
                       <div className="flex items-center gap-2 min-w-0">
                         {passed ? (
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                         ) : (
                           <XCircle className="w-4 h-4 text-red-600 shrink-0" />
                         )}
-                        <span className="text-slate-800">{chk.label}</span>
+                        <span className="text-slate-800 dark:text-slate-200">{chk.label}</span>
                       </div>
-                      <span className="font-mono font-semibold tabular-nums text-[11px] text-slate-600 shrink-0">
+                      <span className="font-mono font-semibold tabular-nums text-[11px] text-slate-600 dark:text-slate-400 shrink-0">
                         {Math.round((ans?.noul ?? 0) * 100)}%
                       </span>
                     </div>
@@ -336,31 +353,31 @@ export function PresentationDefense() {
       </section>
 
       {/* 3. 5 MODEL Q&A CARDS */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
-        <h2 className="text-base font-semibold text-slate-900 border-b border-slate-100 pb-2.5">
-          Bộ 5 câu hỏi Q&amp;A dự kiến &amp; Đáp án chuẩn (&lt; 45 giây)
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 space-y-3">
+        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+          {isVi ? "Bộ 5 câu hỏi Q&A dự kiến & Đáp án chuẩn (< 45 giây)" : "5 Expected Q&A Defense Questions & Model Answers"}
         </h2>
         <div className="space-y-2">
           {QA_BANK.map((item, idx) => {
             const isOpen = openQaIdx === idx;
             return (
-              <div key={item.q} className="border border-slate-200 rounded-md overflow-hidden">
+              <div key={item.q} className="border border-slate-200 dark:border-slate-700 rounded-md overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setOpenQaIdx(isOpen ? null : idx)}
-                  className="w-full px-4 py-3 text-left bg-slate-50 hover:bg-slate-100 flex items-center justify-between gap-3 cursor-pointer"
+                  className="w-full px-4 py-3 text-left bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-3 cursor-pointer"
                 >
-                  <span className="text-xs font-semibold text-slate-900">
-                    Câu {idx + 1}: {item.q}
+                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {isVi ? `Câu ${idx + 1}:` : `Q${idx + 1}:`} {item.q}
                   </span>
                   {isOpen ? (
-                    <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+                    <ChevronUp className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                   )}
                 </button>
                 {isOpen && (
-                  <div className="px-4 py-3 text-xs text-slate-700 bg-white border-t border-slate-200 leading-relaxed">
+                  <div className="px-4 py-3 text-xs text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 leading-relaxed">
                     {item.a}
                   </div>
                 )}
@@ -371,20 +388,22 @@ export function PresentationDefense() {
       </section>
 
       {/* 4. INTERACTIVE MINI LAB SELF-CHECK */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Mini Lab – X-quang (Kiểm tra nhanh 4 tình huống thực tế)
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              {isVi ? "Mini Lab – X-quang (Kiểm tra nhanh 4 tình huống thực tế)" : "Mini Lab – X-Ray Quick Self-Check (4 Scenarios)"}
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Đối chiếu trực tiếp chuỗi nhân quả Đầu vào → Cơ chế vật lý → Hệ quả ảnh.
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+              {isVi
+                ? "Đối chiếu trực tiếp chuỗi nhân quả Đầu vào → Cơ chế vật lý → Hệ quả ảnh."
+                : "Verify the causal chain: Parameter Change → Physical Mechanism → Image Outcome."}
             </p>
           </div>
-          <div className="text-xs font-mono font-semibold text-sky-700 tabular-nums">
+          <div className="text-xs font-mono font-semibold text-sky-700 dark:text-sky-400 tabular-nums">
             {quizChecked
-              ? `${MINI_LAB_QUIZ.filter((q, i) => quizAnswers[i] === q.correctIdx).length}/${MINI_LAB_QUIZ.length} câu đúng`
-              : `${Object.keys(quizAnswers).length}/${MINI_LAB_QUIZ.length} câu đã chọn`}
+              ? `${MINI_LAB_QUIZ.filter((q, i) => quizAnswers[i] === q.correctIdx).length}/${MINI_LAB_QUIZ.length} ${isVi ? "câu đúng" : "correct"}`
+              : `${Object.keys(quizAnswers).length}/${MINI_LAB_QUIZ.length} ${isVi ? "câu đã chọn" : "selected"}`}
           </div>
         </div>
 
@@ -392,18 +411,21 @@ export function PresentationDefense() {
           {MINI_LAB_QUIZ.map((item, qIdx) => {
             const picked = quizAnswers[qIdx];
             return (
-              <div key={item.q} className="p-3.5 rounded-md border border-slate-200 bg-slate-50 space-y-2.5">
-                <div className="text-xs font-semibold text-slate-900 leading-snug">{item.q}</div>
+              <div key={item.q} className="p-3.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-2.5">
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-snug">{item.q}</div>
                 <div className="space-y-1.5">
                   {item.options.map((opt, oIdx) => {
                     const isPicked = picked === oIdx;
                     const isCorrect = oIdx === item.correctIdx;
-                    let cls = "bg-white border-slate-200 text-slate-700 hover:border-sky-500";
+                    let cls =
+                      "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-sky-500";
                     if (quizChecked) {
-                      if (isCorrect) cls = "bg-emerald-50 border-emerald-400 text-emerald-900 font-semibold";
-                      else if (isPicked) cls = "bg-red-50 border-red-300 text-red-800";
+                      if (isCorrect)
+                        cls = "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-semibold";
+                      else if (isPicked)
+                        cls = "bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-800 text-red-800 dark:text-red-300";
                     } else if (isPicked) {
-                      cls = "bg-sky-50 border-sky-500 text-sky-900 font-semibold";
+                      cls = "bg-sky-50 dark:bg-sky-950/60 border-sky-500 text-sky-900 dark:text-sky-200 font-semibold";
                     }
                     return (
                       <button
@@ -421,7 +443,7 @@ export function PresentationDefense() {
                   })}
                 </div>
                 {quizChecked && (
-                  <p className="text-[11px] text-slate-600 leading-relaxed pt-1 border-t border-slate-200">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed pt-1 border-t border-slate-200 dark:border-slate-700">
                     {item.explain}
                   </p>
                 )}
@@ -434,9 +456,9 @@ export function PresentationDefense() {
           <button
             type="button"
             onClick={() => setQuizChecked(true)}
-            className="px-4 py-2 rounded-md text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
+            className="px-4 py-2 rounded-md text-xs font-semibold bg-slate-900 dark:bg-sky-600 text-white hover:bg-slate-800 dark:hover:bg-sky-500 cursor-pointer"
           >
-            Kiểm tra kết quả
+            {isVi ? "Kiểm tra kết quả" : "Check Answers"}
           </button>
           {quizChecked && (
             <button
@@ -445,9 +467,9 @@ export function PresentationDefense() {
                 setQuizAnswers({});
                 setQuizChecked(false);
               }}
-              className="px-3 py-2 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="px-3 py-2 rounded-md text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
             >
-              Làm lại
+              {isVi ? "Làm lại" : "Reset"}
             </button>
           )}
         </div>

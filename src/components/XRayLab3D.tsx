@@ -4,6 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {
   AlertTriangle,
+  BookMarked,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -13,6 +14,8 @@ import {
   PanelRightOpen,
   RotateCcw,
 } from "lucide-react";
+import { useAppSettings } from "../i18n/AppContext";
+import { getCopy, getLocalizedQuality } from "../i18n/translations";
 import {
   PARAM_BOUNDS,
   TEXTBOOK_PRESETS,
@@ -33,6 +36,7 @@ interface XRayLab3DProps {
   onSelectPreset: (key: PresetKey) => void;
   onReset: () => void;
   onOpenNotes: () => void;
+  onOpenStudyGuide: () => void;
 }
 
 const Y_ANODE = 5.2;
@@ -57,25 +61,50 @@ function computePhantomY(d1: number, d2: number): number {
 
 function createRulerTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 64;
+  canvas.width = 512;
+  canvas.height = 96;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(0, 0, 256, 64);
-    ctx.strokeStyle = "#334155";
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 0, 512, 96);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, 508, 92);
+
+    ctx.strokeStyle = "#cbd5e1";
     ctx.lineWidth = 2;
-    for (let i = 0; i <= 24; i++) {
-      const x = 8 + i * 10;
-      const tickH = i % 5 === 0 ? 28 : 14;
+    for (let i = 0; i <= 40; i++) {
+      const x = 36 + i * 11;
+      const tickH = i % 5 === 0 ? 30 : 15;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, tickH);
       ctx.stroke();
     }
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 14px monospace";
-    ctx.fillText("mm", 218, 52);
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 18px monospace";
+    ctx.fillText("COLLIMATOR FIELD (mm)", 36, 68);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 16px monospace";
+    ctx.fillText("Pb-APERTURE", 356, 68);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createContactShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 124);
+    grad.addColorStop(0, "rgba(15, 23, 42, 0.42)");
+    grad.addColorStop(0.6, "rgba(15, 23, 42, 0.14)");
+    grad.addColorStop(1, "rgba(15, 23, 42, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -142,14 +171,28 @@ export function XRayLab3D({
   onSelectPreset,
   onReset,
   onOpenNotes,
+  onOpenStudyGuide,
 }: XRayLab3DProps) {
+  const { lang, theme } = useAppSettings();
+  const copy = getCopy(lang);
+  const localizedQuality = getLocalizedQuality(
+    lang,
+    metrics.qualityLevel,
+    params.patientMotion,
+    params.gridEnabled,
+    params.collimatorNarrow,
+    metrics.totalBlurMm
+  );
+
   const mountRef = useRef<HTMLDivElement | null>(null);
   const annotationsRef = useRef<HTMLDivElement | null>(null);
 
   const [webglError, setWebglError] = useState<string | null>(null);
   const [camView, setCamView] = useState<CameraPresetKey>("overview");
   const [showLabels, setShowLabels] = useState(true);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 640 : false
+  );
   const [showSideReadout, setShowSideReadout] = useState(true);
   const [isDraggingPhantom, setIsDraggingPhantom] = useState(false);
 
@@ -159,15 +202,24 @@ export function XRayLab3D({
   showLabelsRef.current = showLabels;
   const onChangeRef = useRef(onChangeParams);
   onChangeRef.current = onChangeParams;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   const cameraRequestRef = useRef<{ pos: THREE.Vector3; look: THREE.Vector3 } | null>(null);
 
   // Sync imperative 3D updates without recreating WebGL context
   const syncSceneRef = useRef<((p: XRayParams) => void) | null>(null);
+  const syncVisualAppearanceRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     syncSceneRef.current?.(params);
   }, [params]);
+
+  useEffect(() => {
+    syncVisualAppearanceRef.current?.();
+  }, [theme, lang]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -206,22 +258,25 @@ export function XRayLab3D({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xeef2f6);
-    scene.fog = new THREE.Fog(0xeef2f6, 22, 46);
+    const initialBg = themeRef.current === "dark" ? 0x0b1220 : 0xeef2f6;
+    scene.background = new THREE.Color(initialBg);
+    scene.fog = new THREE.Fog(initialBg, 24, 52);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(39, width / height, 0.1, 100);
+    const initialAspect = width / height;
+    const initialFov = initialAspect < 1 ? clamp(39 / Math.pow(initialAspect, 0.42), 39, 58) : 39;
+    const camera = new THREE.PerspectiveCamera(initialFov, initialAspect, 0.1, 100);
     camera.position.set(11.4, 2.0, 12.6);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -236,11 +291,11 @@ export function XRayLab3D({
       cameraRequestRef.current = null;
     });
 
-    // Balanced 3-point studio lighting rig
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.85);
+    // Balanced 3-point hospital studio lighting rig
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.9);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.05);
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
     keyLight.position.set(8, 13, 9);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -256,7 +311,7 @@ export function XRayLab3D({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.42);
+    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.48);
     rimLight.position.set(-9, 5, -9);
     scene.add(rimLight);
 
@@ -268,40 +323,72 @@ export function XRayLab3D({
     };
 
     // -----------------------------------------------------------------------
-    // 1. LABORATORY BENCH & OPTICAL GANTRY STAND (GROUNDED)
+    // 1. DIAGNOSTIC RADIOGRAPHY ROOM FLOOR & VERTICAL GANTRY COLUMN
     // -----------------------------------------------------------------------
-    const benchY = Y_DETECTOR - 0.56;
+    const benchY = Y_DETECTOR - 0.62;
     const benchMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72, metalness: 0.08 }));
-    const benchBase = new THREE.Mesh(track(new THREE.BoxGeometry(11.5, 0.24, 7.6)), benchMat);
-    benchBase.position.set(-0.4, benchY, 0);
+    const benchBase = new THREE.Mesh(track(new THREE.BoxGeometry(12.2, 0.24, 8.2)), benchMat);
+    benchBase.position.set(-0.5, benchY, 0);
     benchBase.receiveShadow = true;
     scene.add(benchBase);
 
-    const floorGrid = new THREE.GridHelper(24, 24, 0x94a3b8, 0xcbd5e1);
+    const floorRailMat = track(new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.26 }));
+    [-2.4, -0.7].forEach((zPos) => {
+      const floorRail = new THREE.Mesh(track(new THREE.BoxGeometry(11.4, 0.06, 0.16)), floorRailMat);
+      floorRail.position.set(-0.5, benchY + 0.15, zPos);
+      scene.add(floorRail);
+    });
+
+    const contactShadowTex = track(createContactShadowTexture());
+    const contactShadow = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(9.0, 6.2).rotateX(-Math.PI / 2)),
+      track(new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, depthWrite: false, opacity: 0.42 }))
+    );
+    contactShadow.position.set(0, benchY + 0.13, 0);
+    scene.add(contactShadow);
+
+    const floorGrid = new THREE.GridHelper(26, 26, 0x94a3b8, 0xcbd5e1);
     floorGrid.position.y = benchY - 0.14;
     scene.add(floorGrid);
 
-    // Rear precision steel gantry rail (never obscures front/right views)
-    const railMat = track(new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.26 }));
-    const railColumn = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.2, 11.4, 24)), railMat);
-    railColumn.position.set(-4.3, 0.8, -1.55);
+    // Heavy Hospital Radiographic Column & Counterweight Carriage
+    const gantryWhiteMat = track(new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.12, clearcoat: 0.45 }));
+    const gantrySteelMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.24 }));
+
+    const gantryPedestal = new THREE.Mesh(track(new THREE.BoxGeometry(1.45, 0.34, 1.55)), gantrySteelMat);
+    gantryPedestal.position.set(-4.35, benchY + 0.29, -1.55);
+    gantryPedestal.castShadow = true;
+    scene.add(gantryPedestal);
+
+    const railColumn = new THREE.Mesh(track(new THREE.BoxGeometry(0.54, 11.9, 0.44)), gantryWhiteMat);
+    railColumn.position.set(-4.35, 0.95, -1.55);
     railColumn.castShadow = true;
     scene.add(railColumn);
 
-    const railFoot = new THREE.Mesh(track(new THREE.BoxGeometry(1.1, 0.22, 1.1)), railMat);
-    railFoot.position.set(-4.3, benchY + 0.23, -1.55);
-    scene.add(railFoot);
+    [-0.18, 0.18].forEach((zOff) => {
+      const trackBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 11.8, 0.08)), gantrySteelMat);
+      trackBar.position.set(-4.04, 0.95, -1.55 + zOff);
+      scene.add(trackBar);
+    });
 
-    // Cantilever support arms
-    const makeArm = (yPos: number, reachX: number, reachZ: number) => {
-      const arm = new THREE.Mesh(track(new THREE.BoxGeometry(reachX, 0.14, 0.22)), railMat);
-      arm.position.set(-4.3 + reachX / 2, yPos, reachZ);
-      arm.castShadow = true;
-      scene.add(arm);
-      return arm;
-    };
-    makeArm(Y_ANODE + 0.52, 3.6, -1.55);
-    makeArm(Y_COLLIMATOR, 2.2, -1.55);
+    // Upper Tube-Head Cantilever Arm & Yoke Bracket
+    const ANODE_AXIS_Y = Y_ANODE + 0.52;
+    const upperArm = new THREE.Mesh(track(new THREE.BoxGeometry(4.15, 0.26, 0.36)), gantryWhiteMat);
+    upperArm.position.set(-2.35, ANODE_AXIS_Y + 0.12, -1.55);
+    upperArm.castShadow = true;
+    scene.add(upperArm);
+
+    const yokeStem = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.28, 1.48)), gantrySteelMat);
+    yokeStem.position.set(-0.2, ANODE_AXIS_Y + 0.12, -0.86);
+    yokeStem.castShadow = true;
+    scene.add(yokeStem);
+
+    const goniometerDial = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.26, 0.26, 0.08, 24).rotateX(Math.PI / 2)),
+      track(new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.4, roughness: 0.35 }))
+    );
+    goniometerDial.position.set(-0.2, ANODE_AXIS_Y + 0.12, -0.08);
+    scene.add(goniometerDial);
 
     // Optical central axis dashed line
     const axisGeo = track(
@@ -318,22 +405,90 @@ export function XRayLab3D({
     scene.add(axisLine);
 
     // -----------------------------------------------------------------------
-    // 2. X-RAY VACUUM TUBE ASSEMBLY (10-PART COMPOSITE GROUP)
+    // 2. CLINICAL CUTAWAY LEAD-LINED X-RAY TUBE HOUSING + VACUUM TUBE ASSEMBLY
     // -----------------------------------------------------------------------
     const tubeGroup = new THREE.Group();
     scene.add(tubeGroup);
 
-    // Necked borosilicate glass envelope via LatheGeometry (coaxial with rotor axis at Y_ANODE + 0.52)
-    const ANODE_AXIS_Y = Y_ANODE + 0.52;
+    // Outer cutaway cylindrical protective housing (front +Z open so interior tube mechanics remain visible)
+    const tubeShellGeo = track(
+      new THREE.CylinderGeometry(1.66, 1.66, 5.7, 40, 1, true, Math.PI * 0.42, Math.PI * 1.48)
+    );
+    tubeShellGeo.rotateZ(Math.PI / 2);
+    const tubeShellMat = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.22,
+        roughness: 0.34,
+        clearcoat: 0.4,
+        side: THREE.DoubleSide,
+      })
+    );
+    const tubeShell = new THREE.Mesh(tubeShellGeo, tubeShellMat);
+    tubeShell.position.set(-0.2, ANODE_AXIS_Y, 0);
+    tubeShell.castShadow = true;
+    tubeGroup.add(tubeShell);
+
+    // Inner dark lead-lining cutaway rim
+    const tubeLinerGeo = track(
+      new THREE.CylinderGeometry(1.61, 1.61, 5.66, 36, 1, true, Math.PI * 0.42, Math.PI * 1.48)
+    );
+    tubeLinerGeo.rotateZ(Math.PI / 2);
+    const tubeLiner = new THREE.Mesh(
+      tubeLinerGeo,
+      track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.45, side: THREE.DoubleSide }))
+    );
+    tubeLiner.position.set(-0.2, ANODE_AXIS_Y, 0);
+    tubeGroup.add(tubeLiner);
+
+    // Housing end-caps & HV cable sockets
+    const endCapGeo = track(new THREE.CylinderGeometry(1.66, 1.48, 0.28, 32).rotateZ(Math.PI / 2));
+    const leftHousingCap = new THREE.Mesh(endCapGeo, gantrySteelMat);
+    leftHousingCap.position.set(-3.16, ANODE_AXIS_Y, 0);
+    const rightHousingCap = new THREE.Mesh(endCapGeo, gantrySteelMat);
+    rightHousingCap.rotation.z = Math.PI;
+    rightHousingCap.position.set(2.76, ANODE_AXIS_Y, 0);
+    tubeGroup.add(leftHousingCap, rightHousingCap);
+
+    // Anode cooling radiator fins at right end of housing
+    for (let f = 0; f < 4; f++) {
+      const fin = new THREE.Mesh(
+        track(new THREE.TorusGeometry(1.68, 0.032, 8, 36).rotateY(Math.PI / 2)),
+        gantrySteelMat
+      );
+      fin.position.set(1.9 + f * 0.22, ANODE_AXIS_Y, 0);
+      tubeGroup.add(fin);
+    }
+
+    // Twin Braided High-Voltage (HV) Cables (Cathode -X and Anode +X -> rear gantry)
+    const hvCableMat = track(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.22 }));
+    const cathodeCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-3.3, ANODE_AXIS_Y + 0.15, -0.25),
+      new THREE.Vector3(-3.95, ANODE_AXIS_Y + 0.55, -0.75),
+      new THREE.Vector3(-4.25, ANODE_AXIS_Y - 0.4, -1.45),
+      new THREE.Vector3(-4.35, 1.5, -1.55),
+    ]);
+    const anodeCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(2.92, ANODE_AXIS_Y + 0.15, -0.25),
+      new THREE.Vector3(3.35, ANODE_AXIS_Y + 0.72, -1.05),
+      new THREE.Vector3(0.4, ANODE_AXIS_Y + 1.55, -1.65),
+      new THREE.Vector3(-4.2, ANODE_AXIS_Y + 0.8, -1.55),
+    ]);
+    tubeGroup.add(
+      new THREE.Mesh(track(new THREE.TubeGeometry(cathodeCableCurve, 24, 0.085, 10, false)), hvCableMat),
+      new THREE.Mesh(track(new THREE.TubeGeometry(anodeCableCurve, 28, 0.085, 10, false)), hvCableMat)
+    );
+
+    // Necked borosilicate glass vacuum envelope via LatheGeometry
     const lathePoints = [
-      new THREE.Vector2(0.0, -3.25),
-      new THREE.Vector2(0.84, -3.25),
-      new THREE.Vector2(0.84, -2.05),
-      new THREE.Vector2(1.44, -1.42),
-      new THREE.Vector2(1.44, 1.42),
-      new THREE.Vector2(0.68, 2.05),
-      new THREE.Vector2(0.68, 3.25),
-      new THREE.Vector2(0.0, 3.25),
+      new THREE.Vector2(0.0, -3.0),
+      new THREE.Vector2(0.82, -3.0),
+      new THREE.Vector2(0.82, -1.95),
+      new THREE.Vector2(1.4, -1.35),
+      new THREE.Vector2(1.4, 1.35),
+      new THREE.Vector2(0.66, 1.95),
+      new THREE.Vector2(0.66, 3.0),
+      new THREE.Vector2(0.0, 3.0),
     ];
     const glassGeo = track(new THREE.LatheGeometry(lathePoints, 40));
     glassGeo.rotateZ(Math.PI / 2);
@@ -341,10 +496,10 @@ export function XRayLab3D({
       new THREE.MeshPhysicalMaterial({
         color: 0xe0f2fe,
         transparent: true,
-        opacity: isSoftwareGl ? 0.34 : 0.92,
-        transmission: isSoftwareGl ? 0 : 0.86,
+        opacity: isSoftwareGl ? 0.3 : 0.88,
+        transmission: isSoftwareGl ? 0 : 0.84,
         ior: 1.52,
-        thickness: 0.35,
+        thickness: 0.32,
         roughness: 0.08,
         metalness: 0.0,
         side: THREE.DoubleSide,
@@ -356,36 +511,47 @@ export function XRayLab3D({
     glassEnvelope.renderOrder = 5;
     tubeGroup.add(glassEnvelope);
 
-    // Structural metallic end caps & glass flange rings
-    const flangeMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.25 }));
-    const leftRingGeo = track(new THREE.TorusGeometry(0.86, 0.04, 12, 36));
+    // External Copper Electromagnetic Stator Windings wrapped around rotor glass neck
+    const statorCopperMat = track(new THREE.MeshStandardMaterial({ color: 0xc2410c, metalness: 0.86, roughness: 0.25 }));
+    for (let sIdx = 0; sIdx < 5; sIdx++) {
+      const coil = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.75, 0.055, 10, 28).rotateY(Math.PI / 2)),
+        statorCopperMat
+      );
+      coil.position.set(1.85 + sIdx * 0.16, ANODE_AXIS_Y, 0);
+      tubeGroup.add(coil);
+    }
+
+    // Glass-to-metal sealing flange rings
+    const flangeMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.82, roughness: 0.24 }));
+    const leftRingGeo = track(new THREE.TorusGeometry(0.84, 0.04, 12, 36));
     leftRingGeo.rotateY(Math.PI / 2);
     const leftCap = new THREE.Mesh(leftRingGeo, flangeMat);
-    leftCap.position.set(-2.95, ANODE_AXIS_Y, 0);
+    leftCap.position.set(-2.9, ANODE_AXIS_Y, 0);
     tubeGroup.add(leftCap);
 
-    const rightRingGeo = track(new THREE.TorusGeometry(0.7, 0.04, 12, 36));
+    const rightRingGeo = track(new THREE.TorusGeometry(0.68, 0.04, 12, 36));
     rightRingGeo.rotateY(Math.PI / 2);
     const rightCap = new THREE.Mesh(rightRingGeo, flangeMat);
     rightCap.position.set(2.55, ANODE_AXIS_Y, 0);
     tubeGroup.add(rightCap);
 
-    // Cathode assembly (left, offset below rotor centerline so beam strikes lower beveled rim at Y_ANODE)
-    const cathodeStem = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.2, 0.2, 1.35, 24).rotateZ(Math.PI / 2)),
-      track(new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.78, roughness: 0.28 }))
+    // Cathode ceramic insulator + stainless focusing cup + glowing Tungsten filament
+    const cathodeCeramic = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.24, 0.26, 1.1, 24).rotateZ(Math.PI / 2)),
+      track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.05 }))
     );
-    cathodeStem.position.set(-2.72, Y_ANODE, 0);
-    tubeGroup.add(cathodeStem);
+    cathodeCeramic.position.set(-2.65, Y_ANODE, 0);
+    tubeGroup.add(cathodeCeramic);
 
     const focusingCup = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.36, 0.42, 0.56, 28).rotateZ(Math.PI / 2)),
+      track(new THREE.CylinderGeometry(0.35, 0.42, 0.56, 28).rotateZ(Math.PI / 2)),
       track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.24 }))
     );
-    focusingCup.position.set(-2.02, Y_ANODE, 0);
+    focusingCup.position.set(-2.0, Y_ANODE, 0);
     tubeGroup.add(focusingCup);
 
-    const filamentMat = track(new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.4 }));
+    const filamentMat = track(new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.5 }));
     const filament = new THREE.Mesh(
       track(new THREE.TorusGeometry(0.15, 0.036, 12, 24).rotateY(Math.PI / 2)),
       filamentMat
@@ -395,23 +561,22 @@ export function XRayLab3D({
 
     // Rotating Anode Assembly (fixed coaxial horizontal axis along +X at ANODE_AXIS_Y)
     const bearingStator = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.34, 0.34, 0.65, 24).rotateZ(Math.PI / 2)),
+      track(new THREE.CylinderGeometry(0.32, 0.32, 0.62, 24).rotateZ(Math.PI / 2)),
       track(new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.28 }))
     );
-    bearingStator.position.set(2.45, ANODE_AXIS_Y, 0);
+    bearingStator.position.set(2.42, ANODE_AXIS_Y, 0);
     tubeGroup.add(bearingStator);
 
     const anodeSpinGroup = new THREE.Group();
     anodeSpinGroup.position.set(0.08, ANODE_AXIS_Y, 0);
-    // Zero tilt on spin group: rotation happens strictly around the fixed horizontal X-axis!
     tubeGroup.add(anodeSpinGroup);
 
-    // Coaxial Copper Induction Rotor Cylinder & Molybdenum Shaft (spins together with disc)
+    // Coaxial Copper Induction Rotor Cylinder & Molybdenum Shaft
     const copperRotor = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.28, 0.28, 1.55, 28).rotateZ(Math.PI / 2)),
+      track(new THREE.CylinderGeometry(0.28, 0.28, 1.5, 28).rotateZ(Math.PI / 2)),
       track(new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.88, roughness: 0.24 }))
     );
-    copperRotor.position.set(1.25, 0, 0);
+    copperRotor.position.set(1.22, 0, 0);
     anodeSpinGroup.add(copperRotor);
 
     const molyStem = new THREE.Mesh(
@@ -421,7 +586,7 @@ export function XRayLab3D({
     molyStem.position.set(0.28, 0, 0);
     anodeSpinGroup.add(molyStem);
 
-    // Machined 19-degree Beveled Tungsten-Rhenium Anode Target Disc (axially symmetric frustum)
+    // Machined 19-degree Beveled Tungsten-Rhenium Anode Target Disc
     const discProfile = [
       new THREE.Vector2(0.0, -0.14),
       new THREE.Vector2(0.34, -0.14),
@@ -431,14 +596,14 @@ export function XRayLab3D({
       new THREE.Vector2(0.0, 0.2),
     ];
     const anodeDiscGeo = track(new THREE.LatheGeometry(discProfile, 48));
-    anodeDiscGeo.rotateZ(-Math.PI / 2); // Revolve cleanly around X-axis, beveled face toward -X
+    anodeDiscGeo.rotateZ(-Math.PI / 2);
     const anodeDisc = new THREE.Mesh(
       anodeDiscGeo,
       track(new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.22 }))
     );
     anodeSpinGroup.add(anodeDisc);
 
-    // Machined radial thermal slots on inner hub & rotor sleeve so 360° flat spin is clearly legible
+    // Radial thermal expansion slots so 360° spin is visibly crisp
     const notchMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.38 }));
     const notchGeo = track(new THREE.BoxGeometry(0.06, 0.16, 0.06));
     for (let i = 0; i < 8; i++) {
@@ -449,16 +614,16 @@ export function XRayLab3D({
       anodeSpinGroup.add(notch);
     }
 
-    const rotorKeyGeo = track(new THREE.BoxGeometry(1.1, 0.04, 0.08));
+    const rotorKeyGeo = track(new THREE.BoxGeometry(1.08, 0.04, 0.08));
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
       const stripe = new THREE.Mesh(rotorKeyGeo, notchMat);
-      stripe.position.set(1.25, Math.cos(a) * 0.28, Math.sin(a) * 0.28);
+      stripe.position.set(1.22, Math.cos(a) * 0.28, Math.sin(a) * 0.28);
       stripe.rotation.x = a;
       anodeSpinGroup.add(stripe);
     }
 
-    // Stationary Focal Spot flush on the 19° beveled rim at (0, Y_ANODE, 0) while disc spins through it
+    // Stationary Focal Spot flush on the 19° beveled rim at (0, Y_ANODE, 0)
     const focalSpotMat = track(new THREE.MeshBasicMaterial({ color: 0xf97316 }));
     const focalSpotMesh = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.06, 0.24, 0.3).rotateZ(0.33)),
@@ -467,7 +632,6 @@ export function XRayLab3D({
     focalSpotMesh.position.set(0.0, Y_ANODE, 0);
     tubeGroup.add(focalSpotMesh);
 
-    // Subtle glowing focal track ring showing continuous circular heat distribution around the target track
     const focalTrackRingMat = track(
       new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.4 })
     );
@@ -490,29 +654,70 @@ export function XRayLab3D({
     tubeGroup.add(electronPoints);
 
     // -----------------------------------------------------------------------
-    // 3. COLLIMATOR LEAD APERTURE (PLACED BEFORE PATIENT)
+    // 3. REAL OPEN-APERTURE DIAGNOSTIC COLLIMATOR BOX (ZERO BEAM OBSTRUCTION)
     // -----------------------------------------------------------------------
     const collimatorGroup = new THREE.Group();
     collimatorGroup.position.y = Y_COLLIMATOR;
     scene.add(collimatorGroup);
 
+    // Mounting arm connecting collimator collar to gantry column
+    const colArm = new THREE.Mesh(track(new THREE.BoxGeometry(2.6, 0.18, 0.28)), gantryWhiteMat);
+    colArm.position.set(-3.05, 0.16, -1.55);
+    collimatorGroup.add(colArm);
+
+    const colBackBracket = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.2, 1.55)), gantrySteelMat);
+    colBackBracket.position.set(-1.95, 0.16, -0.82);
+    collimatorGroup.add(colBackBracket);
+
+    // Hollow 4-sided anodized collimator housing frame (open center window!)
+    const colFrameMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.3 }));
+    const colSideWallGeo = track(new THREE.BoxGeometry(0.28, 0.62, 3.3));
+    const colLeftWall = new THREE.Mesh(colSideWallGeo, colFrameMat);
+    colLeftWall.position.set(-3.16, 0.08, 0);
+    const colRightWall = new THREE.Mesh(colSideWallGeo, colFrameMat);
+    colRightWall.position.set(3.16, 0.08, 0);
+
+    const colFrontBackWallGeo = track(new THREE.BoxGeometry(6.6, 0.62, 0.22));
+    const colBackWall = new THREE.Mesh(colFrontBackWallGeo, colFrameMat);
+    colBackWall.position.set(0, 0.08, -1.58);
+    const colFrontWall = new THREE.Mesh(colFrontBackWallGeo, colFrameMat);
+    colFrontWall.position.set(0, 0.08, 1.58);
+
+    // Upper exit-port circular collar around the X-ray window (open center!)
+    const portRing = new THREE.Mesh(
+      track(new THREE.TorusGeometry(1.05, 0.06, 10, 36).rotateX(Math.PI / 2)),
+      track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.24 }))
+    );
+    portRing.position.set(0, 0.42, 0);
+    collimatorGroup.add(colLeftWall, colRightWall, colBackWall, colFrontWall, portRing);
+
+    // Front-mounted angled calibration scale plate & rotary knobs (outside beam path, z = +1.71!)
     const rulerTex = track(createRulerTexture());
     rulerTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-    const colHousing = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.2, 0.1, 3.0)),
-      track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.45, roughness: 0.45, map: rulerTex }))
+    const frontScalePlate = new THREE.Mesh(
+      track(new THREE.BoxGeometry(5.6, 0.42, 0.06)),
+      track(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.2, roughness: 0.35, map: rulerTex }))
     );
-    colHousing.position.y = 0.2;
-    collimatorGroup.add(colHousing);
+    frontScalePlate.position.set(0, 0.14, 1.71);
+    collimatorGroup.add(frontScalePlate);
 
-    const leadPlateMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.36 }));
-    const jawGeo = track(new THREE.BoxGeometry(2.6, 0.24, 2.8));
+    const knobGeo = track(new THREE.CylinderGeometry(0.14, 0.16, 0.14, 20).rotateX(Math.PI / 2));
+    const knobMat = track(new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.55, roughness: 0.28 }));
+    const leftKnob = new THREE.Mesh(knobGeo, knobMat);
+    leftKnob.position.set(-2.55, -0.05, 1.76);
+    const rightKnob = new THREE.Mesh(knobGeo, knobMat);
+    rightKnob.position.set(2.55, -0.05, 1.76);
+    collimatorGroup.add(leftKnob, rightKnob);
+
+    // Opposing internal Lead (Pb) collimator shutter blades leaving a clean central gap
+    const leadPlateMat = track(new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.72, roughness: 0.32 }));
+    const jawGeo = track(new THREE.BoxGeometry(2.6, 0.22, 2.9));
     const leftLeadBlade = new THREE.Mesh(jawGeo, leadPlateMat);
     const rightLeadBlade = new THREE.Mesh(jawGeo, leadPlateMat);
 
-    const jawTrimGeo = track(new THREE.BoxGeometry(0.06, 0.26, 2.82));
-    const jawTrimMat = track(new THREE.MeshBasicMaterial({ color: 0x0284c7 }));
+    const jawTrimGeo = track(new THREE.BoxGeometry(0.06, 0.24, 2.92));
+    const jawTrimMat = track(new THREE.MeshBasicMaterial({ color: 0x0ea5e9 }));
     const leftTrim = new THREE.Mesh(jawTrimGeo, jawTrimMat);
     leftTrim.position.x = 1.3;
     leftLeadBlade.add(leftTrim);
@@ -522,30 +727,47 @@ export function XRayLab3D({
     collimatorGroup.add(leftLeadBlade, rightLeadBlade);
 
     // -----------------------------------------------------------------------
-    // 4. ANATOMICAL HUMAN THORAX -> RIBCAGE -> HEART -> CORONARY ARTERIES
+    // 4. RADIOLUCENT CARBON-FIBER CRADLE + ANATOMICAL THORAX -> HEART -> CORONARIES
     // -----------------------------------------------------------------------
     const phantomGroup = new THREE.Group();
     scene.add(phantomGroup);
 
-    // Rail bracket connecting phantom to gantry column
-    const carriageArm = new THREE.Mesh(track(new THREE.BoxGeometry(4.3, 0.14, 0.22)), railMat);
-    carriageArm.position.set(-2.15, 0, -1.55);
+    // Sliding vertical gantry carriage arm & clamp
+    const carriageArm = new THREE.Mesh(track(new THREE.BoxGeometry(4.15, 0.16, 0.28)), gantryWhiteMat);
+    carriageArm.position.set(-2.25, -0.44, -1.55);
     phantomGroup.add(carriageArm);
 
-    const carriageClamp = new THREE.Mesh(track(new THREE.CylinderGeometry(0.28, 0.28, 0.42, 20)), railMat);
-    carriageClamp.position.set(-4.3, 0, -1.55);
+    const carriageClamp = new THREE.Mesh(track(new THREE.BoxGeometry(0.68, 0.42, 0.56)), gantrySteelMat);
+    carriageClamp.position.set(-4.35, -0.44, -1.55);
     phantomGroup.add(carriageClamp);
+
+    // Radiolucent Carbon-Fiber Patient Support Cradle Frame (does not block X-rays!)
+    const cradleRailMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.3 }));
+    const cradleLeftRail = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.14, 3.8)), cradleRailMat);
+    cradleLeftRail.position.set(-2.45, -0.42, 0);
+    const cradleRightRail = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.14, 3.8)), cradleRailMat);
+    cradleRightRail.position.set(2.45, -0.42, 0);
+    const cradleBackRail = new THREE.Mesh(track(new THREE.BoxGeometry(5.04, 0.14, 0.16)), cradleRailMat);
+    cradleBackRail.position.set(0, -0.42, -1.84);
+    const cradleFrontRail = new THREE.Mesh(track(new THREE.BoxGeometry(5.04, 0.14, 0.16)), cradleRailMat);
+    cradleFrontRail.position.set(0, -0.42, 1.84);
+    const cradleDeck = new THREE.Mesh(
+      track(new THREE.BoxGeometry(4.78, 0.04, 3.54)),
+      track(new THREE.MeshPhysicalMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.16, roughness: 0.25, depthWrite: false }))
+    );
+    cradleDeck.position.set(0, -0.44, 0);
+    phantomGroup.add(cradleLeftRail, cradleRightRail, cradleBackRail, cradleFrontRail, cradleDeck);
 
     // 4a. Supine Human Torso Silhouette (Shoulders, Neck & Chest)
     const torsoShape = new THREE.Shape();
-    torsoShape.moveTo(-0.42, -1.78); // Neck base left
-    torsoShape.bezierCurveTo(-0.52, -1.45, -1.65, -1.35, -2.15, -0.95); // Left shoulder
-    torsoShape.bezierCurveTo(-2.38, -0.75, -2.35, 0.45, -2.05, 1.35); // Left ribcage flank
-    torsoShape.lineTo(-1.82, 1.65); // Left waist
-    torsoShape.lineTo(1.82, 1.65); // Right waist
-    torsoShape.lineTo(2.05, 1.35); // Right ribcage flank
-    torsoShape.bezierCurveTo(2.35, 0.45, 2.38, -0.75, 2.15, -0.95); // Right shoulder
-    torsoShape.bezierCurveTo(1.65, -1.35, 0.52, -1.45, 0.42, -1.78); // Neck base right
+    torsoShape.moveTo(-0.42, -1.78);
+    torsoShape.bezierCurveTo(-0.52, -1.45, -1.65, -1.35, -2.15, -0.95);
+    torsoShape.bezierCurveTo(-2.38, -0.75, -2.35, 0.45, -2.05, 1.35);
+    torsoShape.lineTo(-1.82, 1.65);
+    torsoShape.lineTo(1.82, 1.65);
+    torsoShape.lineTo(2.05, 1.35);
+    torsoShape.bezierCurveTo(2.35, 0.45, 2.38, -0.75, 2.15, -0.95);
+    torsoShape.bezierCurveTo(1.65, -1.35, 0.52, -1.45, 0.42, -1.78);
     torsoShape.closePath();
 
     const torsoGeo = track(
@@ -651,7 +873,7 @@ export function XRayLab3D({
       track(new THREE.SphereGeometry(0.56, 24, 20).scale(0.86, 0.52, 1.15)),
       heartMat
     );
-    ventricleBody.rotation.y = -0.38; // Cardiac apex angled toward left-inferior
+    ventricleBody.rotation.y = -0.38;
     heartGroup.add(ventricleBody);
 
     const atriumCap = new THREE.Mesh(
@@ -661,7 +883,6 @@ export function XRayLab3D({
     atriumCap.position.set(-0.18, 0.06, -0.35);
     heartGroup.add(atriumCap);
 
-    // Ascending Aorta & Arch
     const aortaCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.08, 0.14, -0.28),
       new THREE.Vector3(-0.02, 0.26, -0.62),
@@ -702,13 +923,13 @@ export function XRayLab3D({
 
     // Invisible simplified proxy box for fast raycast dragging
     const dragHitProxy = new THREE.Mesh(
-      track(new THREE.BoxGeometry(4.8, 1.0, 3.6)),
+      track(new THREE.BoxGeometry(5.0, 1.0, 3.8)),
       track(new THREE.MeshBasicMaterial({ visible: false }))
     );
     phantomGroup.add(dragHitProxy);
 
     // -----------------------------------------------------------------------
-    // 5. ANTI-SCATTER GRID (PLACED AFTER PATIENT, ABOVE DETECTOR, H.6.7)
+    // 5. BUCKY ANTI-SCATTER GRID TRAY (LEAD SEPTA + ALUMINUM INTERSPACERS, H.6.7)
     // -----------------------------------------------------------------------
     const gridGroup = new THREE.Group();
     gridGroup.position.set(0, Y_DETECTOR + 0.44, 0);
@@ -716,7 +937,7 @@ export function XRayLab3D({
 
     const gWidth = 6.2;
     const gDepth = 3.8;
-    const gHeight = 0.28;
+    const gHeight = 0.26;
     const leadCount = 17;
     const alCount = 16;
     const stripPitch = gWidth / (leadCount + alCount);
@@ -743,7 +964,7 @@ export function XRayLab3D({
           metalness: 0.45,
           roughness: 0.35,
           transparent: true,
-          opacity: 0.75,
+          opacity: 0.72,
         })
       ),
       alCount
@@ -757,26 +978,53 @@ export function XRayLab3D({
     alInstanced.instanceMatrix.needsUpdate = true;
     alInstanced.computeBoundingSphere();
 
+    // Brushed aluminum Bucky tray rails + pull handle
     const gridFrame = new THREE.LineSegments(
-      track(new THREE.EdgesGeometry(new THREE.BoxGeometry(gWidth + 0.08, gHeight + 0.02, gDepth + 0.08))),
+      track(new THREE.EdgesGeometry(new THREE.BoxGeometry(gWidth + 0.1, gHeight + 0.02, gDepth + 0.1))),
       track(new THREE.LineBasicMaterial({ color: 0x0284c7 }))
     );
-    gridGroup.add(leadInstanced, alInstanced, gridFrame);
+    const trayHandle = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.16, 0.12, 1.15)),
+      track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 }))
+    );
+    trayHandle.position.set(gWidth / 2 + 0.14, 0, 0);
+    gridGroup.add(leadInstanced, alInstanced, gridFrame, trayHandle);
 
     // -----------------------------------------------------------------------
-    // 6. DIGITAL DETECTOR PLATE & UMBRA / PENUMBRA PROJECTION
+    // 6. DIGITAL FLAT-PANEL DETECTOR (FPD) & UMBRA / PENUMBRA PROJECTION
     // -----------------------------------------------------------------------
     const detectorGroup = new THREE.Group();
     detectorGroup.position.y = Y_DETECTOR;
     scene.add(detectorGroup);
 
+    const detectorPedestal = new THREE.Mesh(
+      track(new THREE.BoxGeometry(5.6, 0.32, 3.6)),
+      gantrySteelMat
+    );
+    detectorPedestal.position.y = -0.44;
+    detectorGroup.add(detectorPedestal);
+
     const detectorBody = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.8, 0.28, 4.4)),
-      track(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.52, roughness: 0.38 }))
+      track(new THREE.BoxGeometry(6.9, 0.26, 4.5)),
+      track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.32 }))
     );
     detectorBody.position.y = -0.15;
     detectorBody.receiveShadow = true;
     detectorGroup.add(detectorBody);
+
+    const detectorTrim = new THREE.LineSegments(
+      track(new THREE.EdgesGeometry(new THREE.BoxGeometry(6.92, 0.27, 4.52))),
+      track(new THREE.LineBasicMaterial({ color: 0x64748b }))
+    );
+    detectorTrim.position.y = -0.15;
+    detectorGroup.add(detectorTrim);
+
+    const fpdHandle = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.14, 0.1, 1.2)),
+      gantryWhiteMat
+    );
+    fpdHandle.position.set(3.52, -0.15, 0);
+    detectorGroup.add(fpdHandle);
 
     const detectorSurface = new THREE.Mesh(
       track(new THREE.PlaneGeometry(6.4, 4.0).rotateX(-Math.PI / 2)),
@@ -799,6 +1047,20 @@ export function XRayLab3D({
     umbraMesh.position.y = 0.06;
     detectorGroup.add(umbraMesh);
 
+    // Collimator light-field indicator border projected on the Detector
+    const lightFieldMat = track(new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.72 }));
+    const lightFieldGeo = track(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-1, 0.03, -1.6),
+        new THREE.Vector3(1, 0.03, -1.6),
+        new THREE.Vector3(1, 0.03, 1.6),
+        new THREE.Vector3(-1, 0.03, 1.6),
+        new THREE.Vector3(-1, 0.03, -1.6),
+      ])
+    );
+    const lightFieldBorder = new THREE.Line(lightFieldGeo, lightFieldMat);
+    detectorGroup.add(lightFieldBorder);
+
     // -----------------------------------------------------------------------
     // 7. PRE-ALLOCATED DYNAMIC RAY BUFFERS
     // -----------------------------------------------------------------------
@@ -810,7 +1072,7 @@ export function XRayLab3D({
         new THREE.MeshBasicMaterial({
           color: 0xfacc15,
           transparent: true,
-          opacity: 0.15,
+          opacity: 0.14,
           side: THREE.DoubleSide,
           depthWrite: false,
         })
@@ -831,7 +1093,7 @@ export function XRayLab3D({
     priGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MAX_PRIMARY_RAYS * 2 * 3), 3));
     const primaryRaysLine = new THREE.LineSegments(
       priGeo,
-      track(new THREE.LineBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.52 }))
+      track(new THREE.LineBasicMaterial({ color: 0xeab308, transparent: true, opacity: 0.5 }))
     );
     scene.add(primaryRaysLine);
 
@@ -861,26 +1123,56 @@ export function XRayLab3D({
     scene.add(scatterImpactPoints);
 
     // -----------------------------------------------------------------------
-    // 8. 3D PROJECTED DOM ANNOTATIONS (CLEAN, NO PULSE, NO LEFT ACCENT BAR)
+    // 8. 3D PROJECTED DOM ANNOTATIONS (LOCALIZED + DARK/LIGHT AWARE)
     // -----------------------------------------------------------------------
     annoLayer.innerHTML = "";
     const labels: LabelEntry[] = [
-      { id: "electron", text: "Chùm electron", color: "#15803d", getWorldPos: () => new THREE.Vector3(-1.35, Y_ANODE + 0.58, 0) },
-      { id: "anode", text: "Anode quay & Tiêu điểm (s)", color: "#b45309", getWorldPos: () => new THREE.Vector3(0.55, Y_ANODE + 1.18, 0) },
-      { id: "collimator", text: "Khẩu độ chuẩn trực Chì", color: "#0369a1", getWorldPos: () => new THREE.Vector3(-2.75, Y_COLLIMATOR + 0.35, 0.5) },
-      { id: "phantom", text: "Cơ thể → Trái tim & Mạch vành (kéo để chỉnh d₂)", color: "#be123c", getWorldPos: (p: XRayParams) => new THREE.Vector3(2.95, computePhantomY(p.d1, p.d2), 0) },
-      { id: "scatter", text: "Tia X tán xạ Compton", color: "#dc2626", getWorldPos: (p: XRayParams) => new THREE.Vector3(-1.9, (computePhantomY(p.d1, p.d2) + Y_DETECTOR) * 0.52, 0.35) },
-      { id: "grid", text: "Tấm chống tán xạ (Chì – Nhôm)", color: "#334155", getWorldPos: () => new THREE.Vector3(3.35, Y_DETECTOR + 0.48, 0.5) },
-      { id: "detector", text: "Bộ thu (Bóng tối & Bóng nửa tối)", color: "#0f172a", getWorldPos: () => new THREE.Vector3(0, Y_DETECTOR - 0.52, 2.2) },
+      { id: "electron", text: copy.labels3d.electron, color: "#15803d", getWorldPos: () => new THREE.Vector3(-1.35, Y_ANODE + 0.58, 0) },
+      { id: "anode", text: copy.labels3d.anode, color: "#b45309", getWorldPos: () => new THREE.Vector3(0.55, Y_ANODE + 1.38, 0) },
+      { id: "collimator", text: copy.labels3d.collimator, color: "#0369a1", getWorldPos: () => new THREE.Vector3(-2.75, Y_COLLIMATOR + 0.5, 0.7) },
+      { id: "phantom", text: copy.labels3d.phantom, color: "#be123c", getWorldPos: (p: XRayParams) => new THREE.Vector3(2.95, computePhantomY(p.d1, p.d2), 0) },
+      { id: "scatter", text: copy.labels3d.scatter, color: "#dc2626", getWorldPos: (p: XRayParams) => new THREE.Vector3(-1.9, (computePhantomY(p.d1, p.d2) + Y_DETECTOR) * 0.52, 0.35) },
+      { id: "grid", text: copy.labels3d.grid, color: "#334155", getWorldPos: () => new THREE.Vector3(3.35, Y_DETECTOR + 0.48, 0.5) },
+      { id: "detector", text: copy.labels3d.detector, color: "#0f172a", getWorldPos: () => new THREE.Vector3(0, Y_DETECTOR - 0.58, 2.35) },
     ].map((def) => {
       const el = document.createElement("div");
       el.className =
-        "absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none bg-white/95 border border-slate-300 rounded px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap shadow-sm";
+        "absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none bg-white/95 dark:bg-slate-900/95 border border-slate-300 dark:border-slate-700 rounded px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shadow-sm";
       el.style.color = def.color;
       el.textContent = def.text;
       annoLayer.appendChild(el);
       return { ...def, el };
     });
+
+    const syncVisualAppearance = () => {
+      const isDark = themeRef.current === "dark";
+      const bgHex = isDark ? 0x0b1220 : 0xeef2f6;
+      scene.background = new THREE.Color(bgHex);
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.setHex(bgHex);
+      }
+      benchMat.color.setHex(isDark ? 0x1e293b : 0xe2e8f0);
+      gantryWhiteMat.color.setHex(isDark ? 0x334155 : 0xf1f5f9);
+      tubeShellMat.color.setHex(isDark ? 0x475569 : 0xe2e8f0);
+
+      const labelTextMap = getCopy(langRef.current).labels3d;
+      const darkColors: Record<string, string> = {
+        electron: "#4ade80",
+        anode: "#fbbf24",
+        collimator: "#38bdf8",
+        phantom: "#fb7185",
+        scatter: "#f87171",
+        grid: "#cbd5e1",
+        detector: "#f1f5f9",
+      };
+      labels.forEach((item) => {
+        const key = item.id as keyof typeof labelTextMap;
+        item.el.textContent = labelTextMap[key];
+        item.el.style.color = isDark ? darkColors[item.id] ?? "#f1f5f9" : item.color;
+      });
+    };
+    syncVisualAppearanceRef.current = syncVisualAppearance;
+    syncVisualAppearance();
 
     // -----------------------------------------------------------------------
     // 9. SYNC GEOMETRY WITH PHYSICS PARAMETERS
@@ -908,10 +1200,12 @@ export function XRayLab3D({
       focalTrackRingMat.color.setHex(p.anodeRotating ? 0xfb923c : 0x64748b);
       electronPointsMat.size = 0.08 + ((p.mA - 50) / 350) * 0.09;
 
-      // Collimator opening
+      // Collimator opening + rotary knob angle + projected light-field border
       const halfOpening = p.collimatorNarrow ? 0.95 : 2.15;
       leftLeadBlade.position.x = -halfOpening - 1.3;
       rightLeadBlade.position.x = halfOpening + 1.3;
+      leftKnob.rotation.z = p.collimatorNarrow ? 0.9 : -0.4;
+      rightKnob.rotation.z = p.collimatorNarrow ? -0.9 : 0.4;
 
       targetGridX = p.gridEnabled ? 0 : -6.8;
 
@@ -940,6 +1234,7 @@ export function XRayLab3D({
 
       const ratioColDet = (Y_ANODE - Y_DETECTOR) / (Y_ANODE - Y_COLLIMATOR);
       const halfBeamDet = Math.min(3.1, halfOpening * ratioColDet * 0.74 + halfS * 0.6);
+      lightFieldBorder.scale.set(halfBeamDet, 1, 1);
 
       updateBeamConeVertices(
         primaryBeamMesh.geometry.attributes.position.array as Float32Array,
@@ -1090,16 +1385,21 @@ export function XRayLab3D({
 
     const onResize = () => {
       if (!container.clientWidth || !container.clientHeight) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
+      const aspect = container.clientWidth / container.clientHeight;
+      camera.aspect = aspect;
+      camera.fov = aspect < 1 ? clamp(39 / Math.pow(aspect, 0.42), 39, 58) : 39;
       camera.updateProjectionMatrix();
       renderer.setSize(container.clientWidth, container.clientHeight);
     };
+    const resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(container);
     window.addEventListener("resize", onResize);
 
     // -----------------------------------------------------------------------
-    // 12. PACED ANIMATION LOOP (GPU rAF vs SOFTWARE-WEBGL afterDraw)
+    // 12. PACED ANIMATION LOOP (THREE.Timer + GPU rAF vs SOFTWARE-WEBGL afterDraw)
     // -----------------------------------------------------------------------
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
+    timer.connect(document);
     let frameId = 0;
     let disposed = false;
 
@@ -1123,11 +1423,12 @@ export function XRayLab3D({
       frameId = window.setTimeout(poll, 5);
     };
 
-    const tick = () => {
+    const tick = (timestamp?: number) => {
       if (disposed) return;
 
-      const dt = Math.min(clock.getDelta(), 0.08);
-      const elapsed = clock.getElapsedTime();
+      timer.update(timestamp);
+      const dt = Math.min(timer.getDelta(), 0.08);
+      const elapsed = timer.getElapsed();
       const p = paramsRef.current;
 
       // Spin rotating Tungsten-Rhenium anode disc smoothly 360° around fixed horizontal X-axis (zero wobble)
@@ -1201,14 +1502,14 @@ export function XRayLab3D({
       renderer.render(scene, camera);
 
       if (isSoftwareGl) {
-        afterDraw(tick);
+        afterDraw(() => tick());
       } else {
         frameId = requestAnimationFrame(tick);
       }
     };
 
     if (isSoftwareGl) {
-      frameId = window.setTimeout(tick, 16);
+      frameId = window.setTimeout(() => tick(), 16);
     } else {
       frameId = requestAnimationFrame(tick);
     }
@@ -1217,6 +1518,9 @@ export function XRayLab3D({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      timer.disconnect();
+      timer.dispose();
+      resizeObserver.disconnect();
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
@@ -1249,48 +1553,50 @@ export function XRayLab3D({
 
   const qualityStyle =
     metrics.qualityLevel === "optimal"
-      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+      ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
       : metrics.qualityLevel === "warning"
-      ? "bg-amber-50 text-amber-800 border-amber-200"
-      : "bg-red-50 text-red-800 border-red-200";
+      ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+      : "bg-red-50 dark:bg-red-950/60 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800";
 
   return (
-    <div className="relative w-full h-full flex flex-col lg:flex-row overflow-hidden bg-[#EEF2F6]">
-      {/* 3D STAGE */}
-      <div className="relative flex-1 h-full overflow-hidden">
+    <div className="relative w-full h-full flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden bg-[#EEF2F6] dark:bg-[#0b1220]">
+      {/* 3D STAGE (Responsive minimum height on mobile/tablet so WebGL always stays legible) */}
+      <div className="relative h-[62vh] min-h-[410px] sm:h-[65vh] lg:h-full lg:flex-1 shrink-0 overflow-hidden">
         <div ref={mountRef} className="w-full h-full touch-none select-none" />
         <div ref={annotationsRef} className="absolute inset-0 pointer-events-none overflow-hidden transition-opacity duration-150" />
 
         {webglError && (
-          <div className="absolute inset-0 z-30 bg-slate-50 flex items-center justify-center p-6">
-            <div className="max-w-md bg-white border border-slate-200 rounded-lg p-5 text-center space-y-2 shadow-sm">
-              <p className="text-sm font-semibold text-red-700">{webglError}</p>
-              <p className="text-xs text-slate-600">
-                Các công thức tính toán, đồ họa Detector 2D và các tab So sánh / Sơ đồ SVG vẫn hoạt động đầy đủ.
+          <div className="absolute inset-0 z-30 bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-6">
+            <div className="max-w-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-5 text-center space-y-2 shadow-sm">
+              <p className="text-sm font-semibold text-red-700 dark:text-red-400">{webglError}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {lang === "vi"
+                  ? "Các công thức tính toán, đồ họa Detector 2D và các tab So sánh / Sơ đồ SVG vẫn hoạt động đầy đủ."
+                  : "All physics formulas, live 2D Detector radiograph, Comparison charts, and Layered SVG tools remain active."}
               </p>
             </div>
           </div>
         )}
 
-        {/* Top-Left Camera Angle Switcher & Presentation Tools */}
-        <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-20 pointer-events-none">
-          <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto bg-white border border-slate-200 rounded-md p-1 shadow-sm">
+        {/* Top Camera Angle Switcher & Presentation Tools */}
+        <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 z-20 pointer-events-none">
+          <div className="flex flex-wrap items-center gap-1 pointer-events-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md p-1 shadow-sm max-w-full overflow-x-auto">
             {(
               [
-                { key: "overview", label: "Tổng thể 3D" },
-                { key: "optics", label: "Quang hình (H.6.5)" },
-                { key: "anode", label: "Anode quay (H.6.6)" },
-                { key: "grid", label: "Lưới Chì–Nhôm (H.6.7)" },
+                { key: "overview", label: copy.cameras.overview },
+                { key: "optics", label: copy.cameras.optics },
+                { key: "anode", label: copy.cameras.anode },
+                { key: "grid", label: copy.cameras.grid },
               ] as const
             ).map((btn) => (
               <button
                 key={btn.key}
                 type="button"
                 onClick={() => switchCamera(btn.key)}
-                className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-2 py-1 rounded text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   camView === btn.key
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                    ? "bg-slate-900 dark:bg-sky-600 text-white"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
                 {btn.label}
@@ -1298,117 +1604,122 @@ export function XRayLab3D({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 pointer-events-auto">
+          <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
             <button
               type="button"
               onClick={() => setShowLabels((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:border-sky-600 shadow-sm whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] sm:text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-600 shadow-sm whitespace-nowrap cursor-pointer"
             >
-              {showLabels ? <Eye className="w-3.5 h-3.5 text-sky-600" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
-              {showLabels ? "Ẩn nhãn 3D" : "Hiện nhãn 3D"}
+              {showLabels ? <Eye className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
+              <span className="hidden sm:inline">{showLabels ? copy.actions.hideLabels : copy.actions.showLabels}</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenNotes}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 shadow-sm whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] sm:text-xs font-semibold bg-amber-50 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100 shadow-sm whitespace-nowrap cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              Ghi chú thuyết trình
+              <span>{copy.actions.notes}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenStudyGuide}
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-600 shadow-sm whitespace-nowrap cursor-pointer"
+            >
+              <BookMarked className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span>{copy.actions.sources}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowSideReadout((v) => !v)}
-              title="Ẩn/Hiện bảng kết quả"
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-white border border-slate-200 text-slate-700 hover:border-sky-600 shadow-sm whitespace-nowrap cursor-pointer"
+              title={copy.actions.collapseReadout}
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-600 shadow-sm whitespace-nowrap cursor-pointer"
             >
               {showSideReadout ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
-              {showSideReadout ? "Thu gọn số liệu" : "Mở số liệu"}
+              {showSideReadout ? copy.actions.collapseReadout : copy.actions.expandReadout}
             </button>
           </div>
         </div>
 
-        {/* Bottom-Left Compact Ray Color Legend (Hidden when dock is expanded on small height to prevent overlap) */}
+        {/* Bottom-Left Compact Ray Color Legend */}
         <div
-          className={`hidden md:block absolute left-3 z-10 bg-white border border-slate-200 rounded-md px-3 py-2 text-[11px] space-y-1 shadow-sm transition-all duration-200 ${
+          className={`hidden md:block absolute left-3 z-10 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-3 py-2 text-[11px] space-y-1 shadow-sm transition-all duration-200 ${
             dockCollapsed ? "bottom-12" : "bottom-[178px]"
           }`}
         >
-          <div className="font-semibold text-slate-900 pb-0.5 border-b border-slate-100">
-            Ký hiệu tia &amp; thao tác 3D
+          <div className="font-semibold text-slate-900 dark:text-slate-100 pb-0.5 border-b border-slate-100 dark:border-slate-800">
+            {copy.legend.title}
           </div>
-          <div className="flex items-center gap-2 text-slate-600">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
             <span className="w-3.5 h-1 bg-emerald-600 inline-block shrink-0" />
-            <span>Chùm electron gia tốc (e⁻)</span>
+            <span>{copy.legend.electron}</span>
           </div>
-          <div className="flex items-center gap-2 text-slate-600">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
             <span className="w-3.5 h-1 bg-amber-500 inline-block shrink-0" />
-            <span>Tia X sơ cấp &amp; tia biên quang hình</span>
+            <span>{copy.legend.primary}</span>
           </div>
-          <div className="flex items-center gap-2 text-slate-600">
+          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
             <span className="w-3.5 h-1 bg-red-600 inline-block shrink-0" />
-            <span>Tia X tán xạ Compton</span>
+            <span>{copy.legend.scatter}</span>
           </div>
-          <div className="text-[10.5px] text-slate-500 pt-0.5">
-            {isDraggingPhantom
-              ? "Đang kéo khoảng cách d₂ trực tiếp..."
-              : "Kéo khối cơ thể lên/xuống để đổi d₂ · Xoay bằng chuột trái"}
+          <div className="text-[10.5px] text-slate-500 dark:text-slate-400 pt-0.5">
+            {isDraggingPhantom ? copy.legend.dragActive : copy.legend.dragHint}
           </div>
         </div>
 
         {/* COLLAPSIBLE BOTTOM CONTROL DOCK */}
-        <div
-          className={`absolute left-1/2 -translate-x-1/2 bottom-2.5 w-[min(940px,96%)] z-20 transition-transform duration-200`}
-        >
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-2 w-[min(940px,96%)] z-20 transition-transform duration-200">
           <div className="flex justify-center mb-1">
             <button
               type="button"
               onClick={() => setDockCollapsed((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-t-md text-[11px] font-semibold bg-white border border-b-0 border-slate-200 text-slate-700 hover:text-sky-700 shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-t-md text-[11px] font-semibold bg-white dark:bg-slate-900 border border-b-0 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-sky-700 dark:hover:text-sky-400 shadow-sm cursor-pointer"
             >
               {dockCollapsed ? (
                 <>
                   <ChevronUp className="w-3.5 h-3.5" />
-                  Mở bảng điều khiển thông số
+                  {copy.actions.expandDock}
                 </>
               ) : (
                 <>
                   <ChevronDown className="w-3.5 h-3.5" />
-                  Thu gọn bảng điều khiển (Xem toàn cảnh 3D)
+                  {copy.actions.collapseDock}
                 </>
               )}
             </button>
           </div>
 
           {!dockCollapsed && (
-            <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-md space-y-2.5">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 sm:p-3 shadow-md space-y-2.5 max-h-[42vh] overflow-y-auto lg:max-h-none">
               {/* Row 1: 3 Textbook Presets + Quick Switches */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-slate-500 mr-1">Kịch bản SGK:</span>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">{copy.presets.heading}</span>
                   {(["wide", "narrow", "grid"] as PresetKey[]).map((key) => (
                     <button
                       key={key}
                       type="button"
                       onClick={() => onSelectPreset(key)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`px-2 py-1 rounded text-[11px] sm:text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
                         activePreset === key
                           ? "bg-sky-600 border-sky-600 text-white"
-                          : "bg-slate-50 border-slate-200 text-slate-700 hover:border-sky-500 hover:text-sky-700"
+                          : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-500 hover:text-sky-700"
                       }`}
                     >
-                      {TEXTBOOK_PRESETS[key].label}
+                      {copy.presets[key]}
                     </button>
                   ))}
                   <button
                     type="button"
                     onClick={onReset}
-                    title="Khôi phục mặc định"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    title={copy.actions.reset}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] sm:text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
-                    Reset
+                    {copy.actions.reset}
                   </button>
                 </div>
 
@@ -1417,69 +1728,69 @@ export function XRayLab3D({
                   <button
                     type="button"
                     onClick={() => onChangeParams((p) => ({ ...p, anodeRotating: !p.anodeRotating }), true)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                       params.anodeRotating
-                        ? "bg-amber-50 border-amber-300 text-amber-900"
-                        : "bg-red-50 border-red-300 text-red-800"
+                        ? "bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200"
+                        : "bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-700 text-red-800 dark:text-red-300"
                     }`}
                   >
-                    Anode: {params.anodeRotating ? "QUAY" : "ĐỨNG YÊN"}
+                    {params.anodeRotating ? copy.toggles.anodeRotating : copy.toggles.anodeStationary}
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeParams((p) => ({ ...p, collimatorNarrow: !p.collimatorNarrow }), true)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                       params.collimatorNarrow
-                        ? "bg-sky-50 border-sky-300 text-sky-800"
-                        : "bg-slate-100 border-slate-200 text-slate-600"
+                        ? "bg-sky-50 dark:bg-sky-950/60 border-sky-300 dark:border-sky-700 text-sky-800 dark:text-sky-300"
+                        : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    Chuẩn trực Chì: {params.collimatorNarrow ? "HẸP" : "MỞ"}
+                    {params.collimatorNarrow ? copy.toggles.collimatorNarrow : copy.toggles.collimatorWide}
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeParams((p) => ({ ...p, gridEnabled: !p.gridEnabled }), true)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                       params.gridEnabled
-                        ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                        : "bg-red-50 border-red-200 text-red-700"
+                        ? "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300"
+                        : "bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300"
                     }`}
                   >
-                    Lưới Pb–Al: {params.gridEnabled ? "BẬT" : "TẮT"}
+                    {params.gridEnabled ? copy.toggles.gridOn : copy.toggles.gridOff}
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeParams((p) => ({ ...p, contrastAgent: !p.contrastAgent }), true)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                       params.contrastAgent
-                        ? "bg-rose-50 border-rose-200 text-rose-800"
-                        : "bg-slate-100 border-slate-200 text-slate-600"
+                        ? "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300"
+                        : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    Cản quang Iod: {params.contrastAgent ? "CÓ" : "KHÔNG"}
+                    {params.contrastAgent ? copy.toggles.iodineOn : copy.toggles.iodineOff}
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeParams((p) => ({ ...p, patientMotion: !p.patientMotion }), true)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
                       params.patientMotion
-                        ? "bg-amber-50 border-amber-300 text-amber-800"
-                        : "bg-slate-100 border-slate-200 text-slate-600"
+                        ? "bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300"
+                        : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    Cử động: {params.patientMotion ? "CÓ" : "NÍN THỞ"}
+                    {params.patientMotion ? copy.toggles.motionOn : copy.toggles.motionOff}
                   </button>
                 </div>
               </div>
 
               {/* Row 2: 5 Clamped Physics Sliders */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3">
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px]">
-                    <label htmlFor="slider-s" className="font-semibold text-slate-800">
-                      Tiêu điểm (s)
+                    <label htmlFor="slider-s" className="font-semibold text-slate-800 dark:text-slate-200">
+                      {copy.sliders.s}
                     </label>
-                    <span className="font-mono font-bold tabular-nums text-amber-700">{params.s.toFixed(1)} mm</span>
+                    <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-400">{params.s.toFixed(1)} mm</span>
                   </div>
                   <input
                     id="slider-s"
@@ -1495,10 +1806,10 @@ export function XRayLab3D({
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px]">
-                    <label htmlFor="slider-d1" className="font-semibold text-slate-800">
-                      Nguồn – Vật (d₁)
+                    <label htmlFor="slider-d1" className="font-semibold text-slate-800 dark:text-slate-200">
+                      {copy.sliders.d1}
                     </label>
-                    <span className="font-mono font-bold tabular-nums text-sky-700">{params.d1} cm</span>
+                    <span className="font-mono font-bold tabular-nums text-sky-700 dark:text-sky-400">{params.d1} cm</span>
                   </div>
                   <input
                     id="slider-d1"
@@ -1514,10 +1825,10 @@ export function XRayLab3D({
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px]">
-                    <label htmlFor="slider-d2" className="font-semibold text-slate-800">
-                      Vật – Bộ thu (d₂)
+                    <label htmlFor="slider-d2" className="font-semibold text-slate-800 dark:text-slate-200">
+                      {copy.sliders.d2}
                     </label>
-                    <span className="font-mono font-bold tabular-nums text-sky-700">{params.d2} cm</span>
+                    <span className="font-mono font-bold tabular-nums text-sky-700 dark:text-sky-400">{params.d2} cm</span>
                   </div>
                   <input
                     id="slider-d2"
@@ -1533,10 +1844,10 @@ export function XRayLab3D({
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px]">
-                    <label htmlFor="slider-U" className="font-semibold text-slate-800">
-                      Điện áp (U)
+                    <label htmlFor="slider-U" className="font-semibold text-slate-800 dark:text-slate-200">
+                      {copy.sliders.U}
                     </label>
-                    <span className="font-mono font-bold tabular-nums text-slate-900">{params.U} kV</span>
+                    <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">{params.U} kV</span>
                   </div>
                   <input
                     id="slider-U"
@@ -1550,12 +1861,12 @@ export function XRayLab3D({
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 col-span-2 sm:col-span-1">
                   <div className="flex justify-between text-[11px]">
-                    <label htmlFor="slider-mA" className="font-semibold text-slate-800">
-                      Dòng ống (mA)
+                    <label htmlFor="slider-mA" className="font-semibold text-slate-800 dark:text-slate-200">
+                      {copy.sliders.mA}
                     </label>
-                    <span className="font-mono font-bold tabular-nums text-emerald-700">{params.mA} mA</span>
+                    <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">{params.mA} mA</span>
                   </div>
                   <input
                     id="slider-mA"
@@ -1571,8 +1882,8 @@ export function XRayLab3D({
               </div>
 
               {metrics.thermalWarning && (
-                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-red-50 border border-red-200 text-[11px] text-red-800 font-medium">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-600" />
+                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-[11px] text-red-800 dark:text-red-300 font-medium">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-600 dark:text-red-400" />
                   <span>{metrics.thermalWarningText}</span>
                 </div>
               )}
@@ -1581,108 +1892,116 @@ export function XRayLab3D({
         </div>
       </div>
 
-      {/* RIGHT COMPACT DIAGNOSTIC & FORMULA RAIL */}
+      {/* RIGHT COMPACT DIAGNOSTIC & FORMULA RAIL (Stacks cleanly under 3D on Phone/Tablet) */}
       {showSideReadout && (
-        <aside className="w-full lg:w-[330px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 overflow-y-auto p-4 space-y-4">
+        <aside className="w-full lg:w-[338px] shrink-0 bg-white dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 lg:overflow-y-auto p-3.5 sm:p-4 space-y-4">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-              <h2 className="text-xs font-semibold text-slate-900">Ảnh thu trên Detector</h2>
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">{copy.readout.title}</h2>
               <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${qualityStyle}`}>
-                {metrics.qualityText}
+                {localizedQuality.qualityText}
               </span>
             </div>
 
             <div className="flex items-start gap-3">
               <DetectorCanvas params={params} metrics={metrics} />
               <div className="flex-1 text-[11.5px] space-y-1.5">
-                <div className="flex justify-between border-b border-slate-100 pb-1">
-                  <span className="text-slate-500">Bóng nửa tối U<sub>g</sub></span>
-                  <span className="font-mono font-bold tabular-nums text-amber-700">{metrics.Ug.toFixed(3)} mm</span>
+                <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1">
+                  <span className="text-slate-500 dark:text-slate-400">{copy.readout.ug}</span>
+                  <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-400">{metrics.Ug.toFixed(3)} mm</span>
                 </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1">
-                  <span className="text-slate-500">Độ phóng đại M</span>
-                  <span className="font-mono font-bold tabular-nums text-slate-900">{metrics.magnification.toFixed(2)}×</span>
+                <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1">
+                  <span className="text-slate-500 dark:text-slate-400">{copy.readout.mag}</span>
+                  <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">{metrics.magnification.toFixed(2)}×</span>
                 </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1" title="SF = Is / (Ip + Is)">
-                  <span className="text-slate-500">Tỉ phần tán xạ (SF)</span>
-                  <span className="font-mono font-bold tabular-nums text-slate-900">
+                <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1" title="SF = Is / (Ip + Is)">
+                  <span className="text-slate-500 dark:text-slate-400">{copy.readout.sf}</span>
+                  <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
                     {metrics.scatterFractionPct.toFixed(1)}%
                   </span>
                 </div>
-                <div className="flex justify-between border-b border-slate-100 pb-1" title="I_mạch / I₀ = e^(-μ·x)">
-                  <span className="text-slate-500">Truyền qua mạch</span>
-                  <span className="font-mono font-bold tabular-nums text-sky-700">
+                <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-1" title="I_mạch / I₀ = e^(-μ·x)">
+                  <span className="text-slate-500 dark:text-slate-400">{copy.readout.vesselTx}</span>
+                  <span className="font-mono font-bold tabular-nums text-sky-700 dark:text-sky-400">
                     {metrics.vesselTransmissionPct.toFixed(1)}%
                   </span>
                 </div>
                 <div className="flex justify-between pb-0.5">
-                  <span className="text-slate-500">Tương phản mạch</span>
-                  <span className="font-mono font-bold tabular-nums text-emerald-700">
+                  <span className="text-slate-500 dark:text-slate-400">{copy.readout.contrast}</span>
+                  <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                     {metrics.vesselContrastPct.toFixed(1)}%
                   </span>
                 </div>
               </div>
             </div>
 
-            <p className="text-[11.5px] text-slate-600 leading-relaxed">{metrics.diagnosticNote}</p>
+            <p className="text-[11.5px] text-slate-600 dark:text-slate-300 leading-relaxed">{localizedQuality.diagnosticNote}</p>
           </div>
 
           {/* 4 Live Computed Physics Formulas */}
-          <div className="pt-3 border-t border-slate-200 space-y-2.5">
-            <h3 className="text-xs font-semibold text-slate-900">Công thức &amp; Mô hình Vật lý (Đồng bộ)</h3>
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">{copy.readout.formulasTitle}</h3>
 
-            <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-0.5">
+            <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-0.5">
               <div className="flex justify-between items-center text-[11px]">
-                <span className="font-medium text-slate-700">1. Bóng nửa tối &amp; Phóng đại</span>
-                <span className="font-mono font-bold tabular-nums text-amber-700">
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  {lang === "vi" ? "1. Bóng nửa tối & Phóng đại" : "1. Penumbra & Magnification"}
+                </span>
+                <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-400">
                   {metrics.Ug.toFixed(3)} mm · {metrics.magnification.toFixed(2)}×
                 </span>
               </div>
-              <div className="font-mono text-[11px] text-sky-700">
+              <div className="font-mono text-[11px] text-sky-700 dark:text-sky-400">
                 U<sub>g</sub> = s·(d<sub>2</sub>/d<sub>1</sub>) · M = (d<sub>1</sub>+d<sub>2</sub>)/d<sub>1</sub>
               </div>
             </div>
 
-            <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-0.5">
+            <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-0.5">
               <div className="flex justify-between items-center text-[11px]">
-                <span className="font-medium text-slate-700">2. Động năng e⁻ &amp; Tiêu điểm đường (19°)</span>
-                <span className="font-mono font-bold tabular-nums text-slate-900">{metrics.WdKeV} keV</span>
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  {lang === "vi" ? "2. Động năng e⁻ & Tiêu điểm đường (19°)" : "2. e⁻ Kinetic Energy & Line Focus (19°)"}
+                </span>
+                <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">{metrics.WdKeV} keV</span>
               </div>
-              <div className="font-mono text-[11px] text-sky-700">
+              <div className="font-mono text-[11px] text-sky-700 dark:text-sky-400">
                 W<sub>đ</sub> = e|U| = {(metrics.WdJoules * 1e14).toFixed(2)}×10⁻¹⁴ J · P = {metrics.tubePowerKw.toFixed(1)} kW
               </div>
-              <div className="text-[10.5px] text-slate-600 tabular-nums">
-                Thực: <span className="font-mono font-semibold">{metrics.actualFocalSpotMm.toFixed(2)} mm</span> → Biểu kiến: <span className="font-mono font-semibold">{params.s.toFixed(1)} mm</span> · Nhiệt đỉnh: <span className={`font-mono font-semibold ${metrics.anodePeakTempC > 2600 ? "text-red-700" : "text-amber-700"}`}>~{metrics.anodePeakTempC}°C</span>
+              <div className="text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
+                {lang === "vi" ? "Thực:" : "Actual:"} <span className="font-mono font-semibold">{metrics.actualFocalSpotMm.toFixed(2)} mm</span> → {lang === "vi" ? "Biểu kiến:" : "Effective:"} <span className="font-mono font-semibold">{params.s.toFixed(1)} mm</span> · T<sub>đỉnh</sub>: <span className={`font-mono font-semibold ${metrics.anodePeakTempC > 2600 ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>~{metrics.anodePeakTempC}°C</span>
               </div>
             </div>
 
-            <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-0.5">
+            <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-0.5">
               <div className="flex justify-between items-center text-[11px]">
-                <span className="font-medium text-slate-700">3. Phổ Duane–Hunt &amp; Thông lượng</span>
-                <span className="font-mono font-bold tabular-nums text-slate-900">{metrics.lambdaMinPm.toFixed(1)} pm</span>
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  {lang === "vi" ? "3. Phổ Duane–Hunt & Thông lượng" : "3. Duane–Hunt Cutoff & Flux"}
+                </span>
+                <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">{metrics.lambdaMinPm.toFixed(1)} pm</span>
               </div>
-              <div className="font-mono text-[11px] text-sky-700">
+              <div className="font-mono text-[11px] text-sky-700 dark:text-sky-400">
                 λ<sub>min</sub> = hc/(e|U|) · E<sub>eff</sub> ≈ {metrics.effectiveEnergyKeV.toFixed(0)} keV · {params.mA} mA
               </div>
             </div>
 
-            <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-0.5">
+            <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-0.5">
               <div className="flex justify-between items-center text-[11px]">
-                <span className="font-medium text-slate-700">4. Suy giảm I = I₀·e⁻ᵘˣ &amp; Lưới Pb–Al</span>
-                <span className="font-mono font-bold tabular-nums text-slate-900">
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  {lang === "vi" ? "4. Suy giảm I = I₀·e⁻ᵘˣ & Lưới Pb–Al" : "4. Attenuation & Pb–Al Grid"}
+                </span>
+                <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
                   SPR: {metrics.scatterToPrimaryPct.toFixed(0)}%
                 </span>
               </div>
-              <div className="text-[10.5px] text-slate-600 leading-snug tabular-nums">
-                Mô giả định tại E<sub>eff</sub>={metrics.effectiveEnergyKeV.toFixed(0)} keV (x<sub>Pb</sub>=2.4mm, x<sub>Al</sub>=2.2mm): Pb{" "}
-                <span className="font-mono font-semibold text-red-700">
+              <div className="text-[10.5px] text-slate-600 dark:text-slate-300 leading-snug tabular-nums">
+                {lang === "vi" ? "Tại" : "At"} E<sub>eff</sub>={metrics.effectiveEnergyKeV.toFixed(0)} keV (x<sub>Pb</sub>=2.4mm, x<sub>Al</sub>=2.2mm): Pb{" "}
+                <span className="font-mono font-semibold text-red-700 dark:text-red-400">
                   {metrics.leadScatterTransmissionPct.toFixed(2)}%
                 </span>{" "}
                 · Al{" "}
-                <span className="font-mono font-semibold text-emerald-700">
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   {metrics.alPrimaryTransmissionPct.toFixed(1)}%
                 </span>
-                ; Mô mềm {metrics.softTransmissionPct.toFixed(1)}% vs Mạch {metrics.vesselTransmissionPct.toFixed(1)}%.
+                ; {lang === "vi" ? "Mô" : "Tissue"} {metrics.softTransmissionPct.toFixed(1)}% vs {lang === "vi" ? "Mạch" : "Vessel"} {metrics.vesselTransmissionPct.toFixed(1)}%.
               </div>
             </div>
           </div>

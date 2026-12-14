@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import DOMPurify from "dompurify";
 import { ArrowDown, ArrowUp, Download, Eye, EyeOff, Sparkles } from "lucide-react";
+import { useAppSettings } from "../i18n/AppContext";
 
 interface SvgLayerItem {
   id: string;
@@ -176,6 +177,8 @@ function parseSvgDocument(rawSvg: string): {
 }
 
 export function LayeredSvgStudio() {
+  const { lang } = useAppSettings();
+  const isVi = lang === "vi";
   const [activeId, setActiveId] = useState<string>("fig65");
   const [svgXml, setSvgXml] = useState<string>(PRESET_SCHEMATICS[0].svg);
   const [aiPrompt, setAiPrompt] = useState("");
@@ -288,15 +291,19 @@ export function LayeredSvgStudio() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
+    <div className="max-w-6xl mx-auto p-3 sm:p-6 space-y-5">
       {/* Header & Preset Selector */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            Trình chỉnh sửa sơ đồ SVG tách lớp (Chèn trực tiếp vào Slide thuyết trình)
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            {isVi
+              ? "Trình chỉnh sửa sơ đồ SVG tách lớp (Chèn trực tiếp vào Slide thuyết trình)"
+              : "Layered SVG Schematic Studio (Export Directly to Slides)"}
           </h2>
-          <p className="text-xs text-slate-600 mt-0.5">
-            Bật/tắt từng lớp &lt;g&gt;, đổi thứ tự lớp, sửa trực tiếp chữ nhãn &lt;text&gt;, đổi màu và xuất file .svg sắc nét mọi độ phân giải.
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+            {isVi
+              ? "Bật/tắt từng lớp <g>, đổi thứ tự lớp, sửa trực tiếp chữ nhãn <text>, đổi màu và xuất file .svg sắc nét mọi độ phân giải."
+              : "Toggle individual <g> layers, reorder depth, edit <text> labels live, customize strokes, and export resolution-independent .svg."}
           </p>
         </div>
 
@@ -309,7 +316,7 @@ export function LayeredSvgStudio() {
               className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                 activeId === item.id
                   ? "bg-sky-600 border-sky-600 text-white"
-                  : "bg-slate-50 border-slate-200 text-slate-700 hover:border-sky-500"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-sky-500"
               }`}
             >
               {item.title.split("·")[0].trim()}
@@ -318,10 +325,10 @@ export function LayeredSvgStudio() {
           <button
             type="button"
             onClick={exportSvg}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-900 dark:bg-sky-600 text-white hover:bg-slate-800 dark:hover:bg-sky-500 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
-            Xuất file .SVG
+            {isVi ? "Xuất file .SVG" : "Export .SVG"}
           </button>
         </div>
       </div>
@@ -330,63 +337,76 @@ export function LayeredSvgStudio() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Live Sanitized SVG Canvas + AI Draft Input */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 sm:p-4">
             <div
-              className="w-full border border-slate-200 rounded bg-white overflow-hidden [&>svg]:w-full [&>svg]:h-auto [&>svg]:block"
+              className="w-full border border-slate-200 dark:border-slate-700 rounded bg-white overflow-hidden [&>svg]:w-full [&>svg]:h-auto [&>svg]:block"
               dangerouslySetInnerHTML={{ __html: sanitizedPreview }}
             />
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
-            <label htmlFor="ai-svg-prompt" className="block text-xs font-semibold text-slate-900">
-              Tạo sơ đồ SVG tách lớp tùy chỉnh từ mô tả (Gemini 4 Flash)
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2.5">
+            <label htmlFor="ai-svg-prompt" className="block text-xs font-semibold text-slate-900 dark:text-slate-100">
+              {isVi
+                ? "Tạo sơ đồ SVG tách lớp tùy chỉnh từ mô tả"
+                : "Generate Custom Layered SVG Schematic from Description"}
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 id="ai-svg-prompt"
                 type="text"
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Ví dụ: Sơ đồ so sánh Anode cố định vs Anode quay tản nhiệt..."
-                className="flex-1 px-3 py-2 text-xs rounded-md border border-slate-300 focus:outline-none focus:border-sky-600"
+                placeholder={
+                  isVi
+                    ? "Ví dụ: Sơ đồ so sánh Anode cố định vs Anode quay tản nhiệt..."
+                    : "Example: Compare stationary vs rotating anode thermal dissipation..."
+                }
+                className="flex-1 px-3 py-2 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-600"
               />
               <button
                 type="button"
                 disabled={isGenerating || !aiPrompt.trim()}
                 onClick={handleGenerateCustomSvg}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                {isGenerating ? "Đang dựng lớp..." : "Tạo SVG"}
+                {isGenerating ? (isVi ? "Đang dựng lớp..." : "Generating...") : isVi ? "Tạo SVG" : "Generate SVG"}
               </button>
             </div>
-            {genError && <p className="text-xs text-red-700 font-medium">{genError}</p>}
+            {genError && <p className="text-xs text-red-700 dark:text-red-400 font-medium">{genError}</p>}
           </div>
         </div>
 
         {/* Right: Layers & Live Text Copy Inspector */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Layer List */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-slate-900 border-b border-slate-100 pb-2">
-              Quản lý lớp đồ họa (&lt;g&gt; Layers)
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2">
+              {isVi ? "Quản lý lớp đồ họa (<g> Layers)" : "Layer Manager (<g> Groups)"}
             </h3>
             <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1">
               {parsed.layers.map((layer, idx) => (
                 <div
                   key={layer.id}
-                  className="flex items-center justify-between gap-2 p-2 rounded border border-slate-200 bg-slate-50 text-xs"
+                  className="flex items-center justify-between gap-2 p-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => toggleLayerVisibility(layer.id)}
-                      title={layer.visible ? "Ẩn lớp" : "Hiện lớp"}
-                      className="p-1 rounded hover:bg-slate-200 text-slate-700 cursor-pointer shrink-0"
+                      title={layer.visible ? (isVi ? "Ẩn lớp" : "Hide layer") : isVi ? "Hiện lớp" : "Show layer"}
+                      className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
                     >
-                      {layer.visible ? <Eye className="w-3.5 h-3.5 text-sky-600" /> : <EyeOff className="w-3.5 h-3.5 text-slate-400" />}
+                      {layer.visible ? (
+                        <Eye className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                      ) : (
+                        <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                      )}
                     </button>
-                    <span className={`truncate font-medium ${layer.visible ? "text-slate-900" : "text-slate-400 line-through"}`}>
+                    <span
+                      className={`truncate font-medium ${
+                        layer.visible ? "text-slate-900 dark:text-slate-100" : "text-slate-400 line-through"
+                      }`}
+                    >
                       {layer.name}
                     </span>
                   </div>
@@ -394,17 +414,17 @@ export function LayeredSvgStudio() {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <input
                       type="color"
-                      aria-label={`Màu nét của ${layer.name}`}
+                      aria-label={`Color of ${layer.name}`}
                       value={/^#[0-9a-f]{6}$/i.test(layer.strokeColor) ? layer.strokeColor : "#0284c7"}
                       onChange={(e) => updateLayerColor(layer.id, "stroke", e.target.value)}
-                      className="w-5 h-5 rounded border border-slate-300 cursor-pointer p-0 bg-white"
+                      className="w-5 h-5 rounded border border-slate-300 dark:border-slate-600 cursor-pointer p-0 bg-white"
                     />
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => moveLayer(idx, -1)}
-                      title="Đưa lớp lên trước"
-                      className="p-1 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                      title={isVi ? "Đưa lớp lên trước" : "Move up"}
+                      className="p-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowUp className="w-3 h-3" />
                     </button>
@@ -412,8 +432,8 @@ export function LayeredSvgStudio() {
                       type="button"
                       disabled={idx === parsed.layers.length - 1}
                       onClick={() => moveLayer(idx, 1)}
-                      title="Đưa lớp xuống sau"
-                      className="p-1 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                      title={isVi ? "Đưa lớp xuống sau" : "Move down"}
+                      className="p-1 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
                     >
                       <ArrowDown className="w-3 h-3" />
                     </button>
@@ -423,10 +443,9 @@ export function LayeredSvgStudio() {
             </div>
           </div>
 
-          {/* Live Text Copy Editor */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-slate-900 border-b border-slate-100 pb-2">
-              Sửa trực tiếp nhãn chữ (&lt;text&gt;)
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 border-b border-slate-100 dark:border-slate-800 pb-2">
+              {isVi ? "Sửa trực tiếp nhãn chữ (<text>)" : "Edit <text> Labels Live"}
             </h3>
             <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
               {parsed.texts.map((item) => (
@@ -436,7 +455,7 @@ export function LayeredSvgStudio() {
                     type="text"
                     value={item.content}
                     onChange={(e) => updateTextCopy(item.index, e.target.value)}
-                    className="flex-1 px-2.5 py-1.5 text-xs rounded border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-600"
+                    className="flex-1 px-2.5 py-1.5 text-xs rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-700 focus:outline-none focus:border-sky-600"
                   />
                 </div>
               ))}
